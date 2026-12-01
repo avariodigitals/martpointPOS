@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft, ArrowRight, BookmarkPlus, Check, Code2, Eye, Loader2, Monitor, Save, Send, Smartphone, Trash2, Users } from "lucide-react"
@@ -53,6 +53,10 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
   const [initializing, setInitializing] = useState(true)
   const [editingId, setEditingId] = useState(editId || "")
   const [savingDraft, setSavingDraft] = useState(false)
+  const [autoSaving, setAutoSaving] = useState(false)
+  const [draftSaveStatus, setDraftSaveStatus] = useState("")
+  const draftRequestInFlight = useRef(false)
+  const lastSavedDraftSnapshot = useRef("")
   const [savedTemplates, setSavedTemplates] = useState<SavedTemplate[]>([])
   const [showTemplateLibrary, setShowTemplateLibrary] = useState(!editId)
   const [templateCategory, setTemplateCategory] = useState("All")
@@ -193,23 +197,51 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to send email") }
     finally { setBusy(false); setTestBusy(false) }
   }
-  async function saveDraft() {
-    setError(""); setNotice(""); setSavingDraft(true)
+  const draftSnapshot = useCallback(() => {
+    return JSON.stringify({ name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo })
+  }, [name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo])
+  const persistDraft = useCallback(async (manual: boolean) => {
+    if (draftRequestInFlight.current || initializing) return
+    if (!(name.trim() || subject.trim() || html.trim())) return
+    const snapshot = draftSnapshot()
+    if (!manual && snapshot === lastSavedDraftSnapshot.current) return
+    draftRequestInFlight.current = true
+    setError("")
+    if (manual) { setNotice(""); setSavingDraft(true) }
+    else { setAutoSaving(true); setDraftSaveStatus("Saving changes…") }
     try {
       const res = await fetch("/api/admin/marketing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ saveDraft: true, ...(editingId ? { campaignId: editingId } : {}), name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, from: sender, replyTo }) })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Unable to save draft")
       const isNewDraft = !editingId
+      lastSavedDraftSnapshot.current = snapshot
       setEditingId(data.campaignId)
       if (isNewDraft) router.replace(`${emailRoot}/new?edit=${encodeURIComponent(data.campaignId)}`)
-      setNotice("Draft saved. You can leave and return to it from the campaigns list.")
-    } catch (e) { setError(e instanceof Error ? e.message : "Unable to save draft") }
-    finally { setSavingDraft(false) }
+      if (manual) setNotice("Draft saved. You can leave and return to it from the campaigns list.")
+      else setDraftSaveStatus(`Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Unable to save draft"
+      if (manual) setError(message)
+      else { setDraftSaveStatus("Auto-save failed. Your latest changes are not saved."); setError(message) }
+    } finally {
+      draftRequestInFlight.current = false
+      setSavingDraft(false); setAutoSaving(false)
+    }
+  }, [initializing, name, subject, html, editingId, router, draftSnapshot, preheader, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo])
+  async function saveDraft() {
+    await persistDraft(true)
   }
+  useEffect(() => {
+    if (initializing || !(name.trim() || subject.trim() || html.trim())) return
+    const snapshot = draftSnapshot()
+    if (snapshot === lastSavedDraftSnapshot.current) return
+    const timer = setTimeout(() => { void persistDraft(false) }, 1200)
+    return () => clearTimeout(timer)
+  }, [name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo, editingId, initializing, draftSnapshot, persistDraft])
   const audienceName = audienceIds.map(id => id === "manual" ? "Pasted recipients" : [...systemAudiences, ...audiences].find(a => a.id === id)?.name || "Audience").join(", ") || "Choose an audience"
   return <EmailCampaignShell>
     <CampaignBack />
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl font-bold tracking-tight">{editingId ? "Edit campaign draft" : "Create an email campaign"}</h1><p className="mt-2 text-sm text-muted-foreground">A considered message, from the right sender, to the right people.</p></div><Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={savingDraft || busy || initializing}><Save className="h-4 w-4" />{savingDraft ? "Saving draft…" : "Save draft"}</Button></header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><h1 className="text-3xl font-bold tracking-tight">{editingId ? "Edit campaign draft" : "Create an email campaign"}</h1><p className="mt-2 text-sm text-muted-foreground">A considered message, from the right sender, to the right people.</p>{!initializing && <p role="status" className="mt-2 text-xs text-muted-foreground">{autoSaving ? "Saving changes…" : draftSaveStatus || (editingId ? "Draft saved" : "Draft auto-save is on")}</p>}</div><Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={savingDraft || autoSaving || busy || initializing}><Save className="h-4 w-4" />{savingDraft ? "Saving draft…" : "Save draft"}</Button></header>
     <ol aria-label="Campaign setup" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{["Setup", "Recipients", "Design", "Review & send"].map((title, i) => <li key={title}><button disabled={busy || initializing || (i > step && !valid.slice(0, i).every(Boolean))} onClick={() => setStep(i)} aria-current={step === i ? "step" : undefined} className={`flex w-full items-center gap-3 rounded-xl border p-4 text-left text-sm ${i === step ? "border-retail bg-white shadow-sm" : "border-transparent bg-white/50 text-muted-foreground"}`}><span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${i === step ? "bg-retail text-white" : "bg-slate-100"}`}>{i < step ? <Check className="h-4 w-4" /> : i + 1}</span>{title}</button></li>)}</ol>
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}{notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">{notice}</p>}
     {initializing ? <div role="status" className="p-10 text-center">Loading campaign setup…</div> : <fieldset disabled={busy || savingDraft} className="min-w-0 space-y-5">

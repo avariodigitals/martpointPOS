@@ -10,6 +10,7 @@ import { sendEmail, REPLY_TO } from "./email"
 import type { EmailProvider } from "./email"
 import { htmlToText } from "./email-html"
 import { normalizeCommunicationPhone } from "./communications-policy"
+import { getEmailFooterSettings } from "./settings"
 
 export { htmlToText }
 
@@ -243,7 +244,7 @@ export function applyMergeTags(input: string, recipient: MarketingRecipient): st
  *  - rewrites http(s) links through the click tracker
  *  - injects the hidden preheader, unsubscribe footer and open pixel
  */
-export function buildMarketingHtml(html: string, token: string, baseUrl: string, preheader?: string): string {
+export function buildMarketingHtml(html: string, token: string, baseUrl: string, preheader?: string, socialLinks: Record<string, string> = {}): string {
   const base = baseUrl.replace(/\/$/, "")
 
   const preheaderBlock = preheader
@@ -264,7 +265,28 @@ export function buildMarketingHtml(html: string, token: string, baseUrl: string,
   })
 
   const unsubUrl = `${base}/unsubscribe?t=${encodeURIComponent(token)}`
+  const socialProfiles = {
+    facebook: socialLinks.facebook || "https://facebook.com/usemartpoint",
+    instagram: socialLinks.instagram || "https://instagram.com/usemartpoint",
+    twitter: socialLinks.twitter || "https://x.com/usemartpoint",
+    linkedin: socialLinks.linkedin || "https://www.linkedin.com/company/usemartpoint",
+    youtube: socialLinks.youtube || "https://www.youtube.com/@usemartpoint",
+    tiktok: socialLinks.tiktok || "https://www.tiktok.com/@usemartpoint",
+  }
+  const socialMeta = [
+    ["facebook", "f", "Facebook", "#1877F2"],
+    ["instagram", "◎", "Instagram", "#C13584"],
+    ["twitter", "X", "X", "#111827"],
+    ["linkedin", "in", "LinkedIn", "#0A66C2"],
+    ["youtube", "▶", "YouTube", "#FF0000"],
+    ["tiktok", "♪", "TikTok", "#111827"],
+  ] as const
+  const socialRow = `<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 18px"><tr>${socialMeta.map(([key, mark, label, color]) => {
+    const href = socialProfiles[key]
+    return /^https?:\/\//i.test(href) ? `<td align="center" style="padding:0 5px"><a href="${escapeHtml(href)}" aria-label="${label}" title="${label}" style="display:inline-block;width:34px;height:34px;line-height:34px;border-radius:18px;background:${color};color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:${key === "linkedin" ? "12px" : "17px"};font-weight:700;text-align:center">${mark}</a></td>` : ""
+  }).join("")}</tr></table>`
   const footer = `<div style="margin-top:24px;font-size:12px;color:#6b7280;font-family:Arial,Helvetica,sans-serif;text-align:center">
+  ${socialRow}
   You are receiving this email because you subscribed to MartPoint updates or shared your details with our team.<br>
   <a href="${unsubUrl}" style="color:#6b7280;text-decoration:underline">Unsubscribe</a> from these emails &middot; MartPoint &middot; martpoint.com.ng
 </div>`
@@ -281,7 +303,10 @@ export function buildMarketingHtml(html: string, token: string, baseUrl: string,
   <div style="max-width:620px;margin:0 auto;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">
     <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
       <div style="padding:18px 24px;border-bottom:1px solid #f1f5f9">
-        <img src="${base}/logo.webp" alt="MartPoint" height="34" style="height:34px;display:block" />
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background:#0757f5;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:21px;line-height:38px;font-weight:700">M</td>
+          <td style="padding-left:10px;color:#101b52;font-family:Arial,Helvetica,sans-serif;font-size:23px;line-height:1;font-weight:700;letter-spacing:-.6px">Mart<span style="color:#0757f5">Point</span></td>
+        </tr></table>
       </div>
       <div style="padding:24px;font-size:15px;line-height:1.65;color:#1f2937">
         ${body}
@@ -351,6 +376,7 @@ export async function executeCampaign(campaignId: string): Promise<{ sent: numbe
   const skipped = recipients.length - deliverable.length
 
   const baseUrl = getBaseUrl()
+  const footerSettings = await getEmailFooterSettings()
   const plainText = campaign.text || htmlToText(campaign.html || "")
   const provider: EmailProvider | undefined =
     campaign.provider === "resend" || campaign.provider === "brevo" ? campaign.provider : undefined
@@ -370,7 +396,8 @@ export async function executeCampaign(campaignId: string): Promise<{ sent: numbe
       applyMergeTags(campaign.html || "", recipient),
       token,
       baseUrl,
-      campaign.preheader || undefined
+      campaign.preheader || undefined,
+      footerSettings.social,
     )
 
     const ok = await sendEmail({

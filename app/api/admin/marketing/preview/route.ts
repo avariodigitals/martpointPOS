@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { getSession, type UserRole, hasPermissionForUser } from "@/lib/admin-auth"
 import { applyMergeTags, buildMarketingHtml, getBaseUrl } from "@/lib/marketing"
 import { getEmailSettings } from "@/lib/email"
+import { getEmailFooterSettings } from "@/lib/settings"
 
 export async function POST(request: Request) {
   const session = await getSession()
@@ -10,8 +11,9 @@ export async function POST(request: Request) {
     const body = await request.json()
     if (typeof body.html !== "string" || body.html.length > 2_000_000) return NextResponse.json({ error: "A valid email body is required (maximum 2 MB)" }, { status: 400 })
     const settings = await getEmailSettings()
+    const footerSettings = await getEmailFooterSettings()
     // No tracking requests or functional unsubscribe links in a preview.
-    const html = buildMarketingHtml(applyMergeTags(body.html, { name: "Ada Okafor", email: "ada@example.com" }), "preview", getBaseUrl(), String(body.preheader || ""))
+    const html = buildMarketingHtml(applyMergeTags(body.html, { name: "Ada Okafor", email: "ada@example.com" }), "preview", getBaseUrl(), String(body.preheader || ""), footerSettings.social)
       .replace(/<img[^>]+\/api\/marketing\/track\/open\/preview[^>]*>/gi, "")
       .replace(/href="[^"]*\/api\/marketing\/track\/click\/preview[^\"]*"/gi, 'href="#"')
       .replace(/href="[^"]*\/unsubscribe\?t=preview"/gi, 'href="#"')

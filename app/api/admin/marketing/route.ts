@@ -5,6 +5,7 @@ import { getSession, hasPermissionForUser } from "@/lib/admin-auth"
 import type { UserRole } from "@/lib/admin-auth"
 import { supabase, isSupabaseConfigured } from "@/lib/supabase"
 import { sendEmail, REPLY_TO, getEmailSettings } from "@/lib/email"
+import { getEmailFooterSettings } from "@/lib/settings"
 import type { EmailProvider } from "@/lib/email"
 import {
   getAudienceRecipients,
@@ -153,7 +154,7 @@ export async function POST(request: Request) {
         : await supabase.from("marketing_campaigns").insert({ id, ...values, created_by: session.username || session.name || "admin", created_at: now, sent_at: null })
       if (result.error) {
         console.error("[Marketing Campaign Draft Save Error]", result.error)
-        return NextResponse.json({ error: "Failed to save campaign draft. Check that migrations 173 and 174 have been applied." }, { status: 500 })
+        return NextResponse.json({ error: "Failed to save campaign draft. Apply the latest Supabase marketing migrations, including 224, then retry." }, { status: 500 })
       }
       return NextResponse.json({ success: true, campaignId: id, draft: true })
     }
@@ -183,7 +184,8 @@ export async function POST(request: Request) {
       }
       const token = crypto.randomUUID()
       const recipient = { email: to, name: "Test User" }
-      const trackedHtml = buildMarketingHtml(applyMergeTags(html, recipient), token, baseUrl, preheader)
+      const footerSettings = await getEmailFooterSettings()
+      const trackedHtml = buildMarketingHtml(applyMergeTags(html, recipient), token, baseUrl, preheader, footerSettings.social)
       const sent = await sendEmail({
         to,
         subject: `[TEST] ${applyMergeTags(subject, recipient)}`,

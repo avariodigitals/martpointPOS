@@ -65,6 +65,18 @@ export default function SignPartnerAgreementClient({
 
   async function signAgreement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (signerName.trim().length < 3) {
+      setError("Enter your full legal name before signing.")
+      return
+    }
+    if (signerTitle.trim().length < 2) {
+      setError("Enter your title or authority to sign before continuing.")
+      return
+    }
+    if (!confirmAuthority) {
+      setError("Tick the authorisation confirmation before signing.")
+      return
+    }
     setSubmitting(true)
     setError("")
     try {
@@ -125,17 +137,18 @@ export default function SignPartnerAgreementClient({
                 ) : (
                   <form className="mt-6 space-y-4" onSubmit={signAgreement}>
                     <label className="block text-sm font-medium">Your full legal name
-                      <input required minLength={3} autoComplete="name" value={signerName} onChange={(e) => setSignerName(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                      <input required minLength={3} autoComplete="name" value={signerName} onChange={(e) => { setSignerName(e.target.value); setError("") }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
                     </label>
                     <label className="block text-sm font-medium">Your title / authority to sign
-                      <input required minLength={2} autoComplete="organization-title" value={signerTitle} onChange={(e) => setSignerTitle(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" placeholder="e.g. Managing Director" />
+                      <input required minLength={2} autoComplete="organization-title" value={signerTitle} onChange={(e) => { setSignerTitle(e.target.value); setError("") }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" placeholder="e.g. Managing Director" />
                     </label>
                     <label className="flex items-start gap-2 text-sm">
-                      <input type="checkbox" checked={confirmAuthority} onChange={(e) => setConfirmAuthority(e.target.checked)} />
+                      <input type="checkbox" checked={confirmAuthority} onChange={(e) => { setConfirmAuthority(e.target.checked); setError("") }} />
                       <span>I confirm I am authorised to sign this agreement for the partner named above. I intend my typed name and submission to be my electronic signature and agree to the terms in the linked PDF.</span>
                     </label>
                     {error && <p className="text-sm text-red-600">{error}</p>}
-                    <Button type="submit" disabled={submitting || !confirmAuthority}>
+                    <p className="text-xs text-muted-foreground">To sign, enter your legal name and signing title, then tick the authorisation box. The button will show a message if any step is missing.</p>
+                    <Button type="submit" disabled={submitting}>
                       {submitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing…</> : <><PenLine className="mr-2 h-4 w-4" />Sign agreement</>}
                     </Button>
                     <p className="text-xs text-muted-foreground">This private link is sent to {details.signerEmail} and expires {new Date(details.expiresAt).toLocaleString("en-NG")}.</p>

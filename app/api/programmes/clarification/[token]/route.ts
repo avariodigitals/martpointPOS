@@ -11,7 +11,7 @@ function tokenHash(token: string) { return crypto.createHash("sha256").update(to
 
 export async function GET(request: Request, context: Context) {
   const limit = await checkRateLimit(request, { key: "business-growth-clarification", max: 15, windowSeconds: 3600 })
-  if (!limit.allowed) return NextResponse.json({ error: "Please wait before trying again." }, { status: 429 })
+  if (!limit.allowed) return NextResponse.json({ error: "Please wait a while before opening this link again." }, { status: 429 })
   if (!isSupabaseConfigured()) return NextResponse.json({ error: "This link is unavailable." }, { status: 503 })
   const { token } = await context.params
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return NextResponse.json({ error: "This clarification link is invalid or expired." }, { status: 404 })
@@ -27,7 +27,7 @@ const responseSchema = z.object({ responses: z.array(z.string().trim().min(1).ma
 
 export async function POST(request: Request, context: Context) {
   const limit = await checkRateLimit(request, { key: "business-growth-clarification-submit", max: 5, windowSeconds: 3600 })
-  if (!limit.allowed) return NextResponse.json({ error: "Please wait before trying again." }, { status: 429 })
+  if (!limit.allowed) return NextResponse.json({ error: "Please wait a while before sending your answers again." }, { status: 429 })
   if (!isSupabaseConfigured()) return NextResponse.json({ error: "This link is unavailable." }, { status: 503 })
   const { token } = await context.params
   if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return NextResponse.json({ error: "This clarification link is invalid or expired." }, { status: 404 })

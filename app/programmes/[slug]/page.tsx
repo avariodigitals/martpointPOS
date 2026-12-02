@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 import type { Metadata } from "next"
+import Image from "next/image"
 import { isSupabaseConfigured, supabase } from "@/lib/supabase"
 import { Footer } from "@/components/layout/footer"
 import { GrowthProgrammeApplicationForm } from "./application-form"
@@ -39,13 +40,49 @@ export default async function GrowthProgrammePage({ params }: Props) {
           <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{programme.name}</h1>
           <p className="mt-4 max-w-3xl whitespace-pre-line text-slate-600">{programme.description}</p>
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl bg-slate-50 p-4"><p className="font-semibold">Three sponsored places</p><p className="mt-1 text-sm text-slate-600">Standard MartPoint Basic for one store, for {programme.sponsored_duration_months} months.</p></div>
+            <div className="rounded-xl bg-slate-50 p-4"><p className="font-semibold">Three sponsored places</p><p className="mt-1 text-sm text-slate-600">MartPoint Basic for one store, for {programme.sponsored_duration_months} months.</p></div>
             <div className="rounded-xl bg-slate-50 p-4"><p className="font-semibold">Standard package</p><p className="mt-1 text-sm text-slate-600">Basic’s current annual list price is ₦{Number(plan.base_price || 0).toLocaleString("en-NG")}. Renewal is optional and paid at the price communicated before renewal.</p></div>
-            <div className="rounded-xl bg-slate-50 p-4"><p className="font-semibold">Onboarding included</p><p className="mt-1 whitespace-pre-line text-sm text-slate-600">{programme.onboarding_scope}</p></div>
+            <div className="rounded-xl bg-slate-50 p-4"><p className="font-semibold">Setup included</p><p className="mt-1 whitespace-pre-line text-sm text-slate-600">{programme.onboarding_scope}</p></div>
             <div className="rounded-xl bg-slate-50 p-4"><p className="font-semibold">Not included</p><p className="mt-1 whitespace-pre-line text-sm text-slate-600">{programme.exclusions} Optional SMS and email credits and payment processing charges are separate.</p></div>
           </div>
           {programme.closes_at && <p className="mt-5 text-sm text-slate-600">Applications close {new Date(programme.closes_at).toLocaleString("en-NG", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Lagos" })} WAT.</p>}
         </header>
+        <section aria-labelledby="programme-visuals-title" className="mb-8">
+          <div className="mb-4">
+            <h2 id="programme-visuals-title" className="text-xl font-bold text-slate-950">See MartPoint at work</h2>
+            <p className="mt-1 text-sm text-slate-600">A look at the shop dashboard and a typical checkout setting.</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <figure className="overflow-hidden rounded-2xl bg-white shadow-sm">
+              <div className="relative aspect-[16/10] bg-slate-100">
+                <Image
+                  src="/retail-dash.webp"
+                  alt="MartPoint Retail dashboard showing a shop’s sales, profit, expenses and stock overview"
+                  fill
+                  sizes="(max-width: 640px) 100vw, 50vw"
+                  className="object-contain"
+                />
+              </div>
+              <figcaption className="p-4 text-sm text-slate-700">
+                See sales, profit, expenses and stock in one dashboard.
+              </figcaption>
+            </figure>
+            <figure className="overflow-hidden rounded-2xl bg-white shadow-sm">
+              <div className="relative aspect-[16/10] bg-slate-100">
+                <Image
+                  src="/whouses/supermart.webp"
+                  alt="A shop attendant using a point-of-sale screen while serving a customer"
+                  fill
+                  sizes="(max-width: 640px) 100vw, 50vw"
+                  className="object-cover"
+                />
+              </div>
+              <figcaption className="p-4 text-sm text-slate-700">
+                Record sales at the counter and keep checkout moving.
+              </figcaption>
+            </figure>
+          </div>
+        </section>
         {isOpen ? (
           <GrowthProgrammeApplicationForm programme={{ slug, questions, termsText: programme.terms_text, privacyText: programme.privacy_text }} />
         ) : (

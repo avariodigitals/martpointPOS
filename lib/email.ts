@@ -135,6 +135,7 @@ const DEFAULT_ROUTES: Record<string, string> = {
   career_application: "careers@martpoint.com.ng",
   creator_application: "creators@martpoint.com.ng",
   partner_application: "partners@martpoint.com.ng",
+  business_growth_application: "sales@martpoint.com.ng",
   partner_quote_request: "sales@martpoint.com.ng",
   partner_lead_registration: "sales@martpoint.com.ng",
   partner_payout_request: "sales@martpoint.com.ng",

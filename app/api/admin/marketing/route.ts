@@ -157,7 +157,15 @@ export async function POST(request: Request) {
         : await supabase.from("marketing_campaigns").insert({ id, ...values, created_by: session.username || session.name || "admin", created_at: now, sent_at: null })
       if (result.error) {
         console.error("[Marketing Campaign Draft Save Error]", result.error)
-        return NextResponse.json({ error: "Failed to save campaign draft. Apply the latest Supabase marketing migrations, including 224, then retry." }, { status: 500 })
+        const dbError = result.error as { code?: string; message?: string }
+        const missingColumn = String(dbError.message || "").match(/(?:could not find the ['"]([^'"]+)['"] column|column ['"]?([a-z_]+)['"]? of relation)/i)
+        if (missingColumn) {
+          const column = missingColumn[1] || missingColumn[2]
+          const migration = ["show_header_brand", "header_text"].includes(column) ? "migration 225" : "the marketing schema migrations, including 224"
+          return NextResponse.json({ error: `Draft save failed because marketing_campaigns.${column} is missing. Apply ${migration}, then retry.` }, { status: 500 })
+        }
+        const code = dbError.code ? ` (${dbError.code})` : ""
+        return NextResponse.json({ error: `Draft save failed${code}. Verify Supabase marketing migrations 224 and 225 are applied, then retry.` }, { status: 500 })
       }
       return NextResponse.json({ success: true, campaignId: id, draft: true })
     }

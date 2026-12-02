@@ -34,6 +34,11 @@ const ROUTES: RouteDef[] = [
     description: "Admin copy of partner applications",
   },
   {
+    key: "business_growth_application",
+    label: "Business Growth Programme Application",
+    description: "Bell notification for active admins and email alert for new programme applications",
+  },
+  {
     key: "partner_quote_request",
     label: "Partner Quote Request",
     description: "Internal alert when a partner submits a quote request",
@@ -146,7 +151,7 @@ export default function EmailRoutesPage() {
                     value={routes[route.key] || ""}
                     onChange={(e) => setRoutes((prev) => ({ ...prev, [route.key]: e.target.value }))}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    placeholder={route.key === "lead_submission" ? "sales@martpoint.com.ng" : route.key === "creator_application" ? "creators@martpoint.com.ng" : "admin@martpoint.com.ng"}
+                    placeholder={route.key === "lead_submission" || route.key === "business_growth_application" ? "sales@martpoint.com.ng" : route.key === "creator_application" ? "creators@martpoint.com.ng" : "admin@martpoint.com.ng"}
                   />
                   <p className="text-xs text-muted-foreground mt-1">{route.description}</p>
                 </div>

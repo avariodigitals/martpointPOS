@@ -9,7 +9,7 @@ import { CampaignBack, EmailCampaignShell, emailRoot, inputClass } from "./email
 
 interface Audience { id: string; name: string; contactCount: number; description?: string; kind?: "system" | "saved" }
 interface Recipients { deliverable: number; total: number; suppressed: number; preview: { name: string; email: string }[] }
-interface SavedTemplate { id: string; name: string; description: string; category: string; subject: string; preheader: string; html: string }
+interface SavedTemplate { id: string; name: string; description: string; category: string; subject: string; preheader: string; show_header_brand: boolean; header_text: string; html: string }
 const starters = [
   { name: "Product spotlight", category: "Products", description: "One hero photo, clear benefits and a shop link.", subject: "Meet your new favourite", html: '<p style="text-align:center;color:#64748b;font-size:12px;letter-spacing:2px">JUST ARRIVED</p><h2 style="text-align:center">A closer look at this week’s pick</h2><p style="text-align:center;color:#64748b">Hi {{firstName}}, we thought you might like this.</p><p style="text-align:center"><em>Upload a product photo here with the Upload image button, then remove this note.</em></p><h3>Made for your everyday</h3><p>Share what makes this item useful, special, or worth a closer look.</p><p><strong>Available now · Add your price or offer</strong></p><p style="text-align:center"><a href="https://martpoint.com.ng">Shop this product →</a></p>' },
   { name: "New arrivals", category: "Products", description: "A flexible stock update with room for multiple products.", subject: "Fresh on the shelf", html: '<p style="text-align:center;color:#0f766e;font-size:12px;letter-spacing:2px">FRESH ON THE SHELF</p><h2 style="text-align:center">Meet the latest arrivals</h2><p>Hi {{firstName}}, take a first look at what just landed.</p><h3>New in: add a product name</h3><p><em>Upload the first product photo here.</em></p><p>Introduce the item in one or two short lines. Add sizes, colours or what makes it useful.</p><hr><h3>Another good find</h3><p><em>Upload another product photo here.</em></p><p>Tell customers why this one belongs on their list.</p><p style="text-align:center"><a href="https://martpoint.com.ng">Browse the new collection →</a></p>' },
@@ -27,6 +27,8 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
   const [subject, setSubject] = useState("")
   const [preheader, setPreheader] = useState("")
   const [html, setHtml] = useState("")
+  const [showHeaderBrand, setShowHeaderBrand] = useState(true)
+  const [headerText, setHeaderText] = useState("")
   const [source, setSource] = useState(false)
   const [provider, setProvider] = useState("default")
   const [audience, setAudience] = useState("newsletter")
@@ -76,7 +78,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
         const templateRes = await fetch("/api/admin/marketing/templates", { signal: controller.signal })
         const templateData = await templateRes.json()
         if (templateRes.ok) setSavedTemplates(templateData.templates || [])
-        else setTemplateWarning("Saved template storage is not ready yet. Apply migration 223 to use your team library.")
+        else setTemplateWarning("Saved template storage is not ready yet. Apply migrations 223 and 225 to use your team library.")
         const senderRes = await fetch("/api/admin/marketing/sender", { signal: controller.signal })
         const senderData = await senderRes.json()
         if (!senderRes.ok) throw new Error(senderData.error || "Unable to load the configured sender")
@@ -90,6 +92,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
           const c = data.campaign
           if (editId && c.status !== "draft") throw new Error("Only saved campaign drafts can be edited here")
           setName(duplicateId ? `${c.name} (copy)` : c.name); setSubject(c.subject); setPreheader(c.preheader); setHtml(c.html)
+          setShowHeaderBrand(c.showHeaderBrand !== false); setHeaderText(c.headerText || "")
           setSource(/<html|<body/i.test(c.html)); setAudience(c.audience); setAudienceId(c.audienceId || ""); setProvider(c.provider || "default"); setSender(c.fromAddress || senderData.from || ""); setReplyTo(c.replyTo || senderData.replyTo || "")
           if (Array.isArray(c.audienceSources) && c.audienceSources.length) setAudienceIds(c.audienceSources.map((source: { id: string }) => source.id))
           else if (c.audience === "saved" && c.audienceId) setAudienceIds([c.audienceId])
@@ -128,7 +131,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
     const timer = setTimeout(async () => {
       setPreviewBusy(true)
       try {
-        const res = await fetch("/api/admin/marketing/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ html, preheader, from: sender, replyTo }), signal: controller.signal })
+        const res = await fetch("/api/admin/marketing/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ html, preheader, from: sender, replyTo, showHeaderBrand, headerText }), signal: controller.signal })
         const data = await res.json()
         if (!res.ok) throw new Error(data.error || "Unable to render email preview")
         setPreview(data.html)
@@ -136,7 +139,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
       finally { if (!controller.signal.aborted) setPreviewBusy(false) }
     }, 400)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [html, preheader, sender, replyTo, step])
+  }, [html, preheader, sender, replyTo, step, showHeaderBrand, headerText])
   const valid = [Boolean(name.trim() && subject.trim() && sender.trim() && replyTo.trim()), Boolean(audienceIds.length && recipients?.deliverable && !counting), Boolean(html.replace(/<[^>]*>/g, "").trim() || /<img\b/i.test(html)), true]
   async function uploadImage(file: File) {
     try {
@@ -149,10 +152,12 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
       return data.url as string
     } catch (e) { setError(e instanceof Error ? e.message : "Image upload failed"); return null }
   }
-  function applyTemplate(template: { name: string; html: string; subject?: string; preheader?: string }) {
+  function applyTemplate(template: { name: string; html: string; subject?: string; preheader?: string; show_header_brand?: boolean; header_text?: string }) {
     if ((html.trim() || subject.trim()) && !confirm(`Replace the current email with “${template.name}”? You can save the current design as a template first.`)) return
     setHtml(template.html)
     setSource(false)
+    setShowHeaderBrand(template.show_header_brand !== false)
+    setHeaderText(template.header_text || "")
     if (template.subject) setSubject(template.subject)
     if (template.preheader) setPreheader(template.preheader)
     setShowTemplateLibrary(false)
@@ -164,7 +169,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
     if (!templateName.trim() || !html.trim()) return
     setSavingTemplate(true); setError(""); setNotice("")
     try {
-      const res = await fetch("/api/admin/marketing/templates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: templateName, description: templateDescription, category: "custom", subject, preheader, html }) })
+      const res = await fetch("/api/admin/marketing/templates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: templateName, description: templateDescription, category: "custom", subject, preheader, show_header_brand: showHeaderBrand, header_text: headerText, html }) })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Could not save template")
       setSavedTemplates(current => [data.template, ...current])
@@ -188,7 +193,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
     if (!test && later && (!schedule || new Date(schedule).getTime() <= Date.now())) { setError("Choose a future date and time."); return }
     if (test) setTestBusy(true); else setBusy(true)
     try {
-      const res = await fetch("/api/admin/marketing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, from: sender, replyTo, ...(editingId ? { campaignId: editingId } : {}), ...(test ? { testEmail } : { scheduledFor: later ? new Date(schedule).toISOString() : undefined }) }) })
+      const res = await fetch("/api/admin/marketing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, subject, preheader, html, showHeaderBrand, headerText, provider, audience, audienceId, audienceIds, manualEmails, from: sender, replyTo, ...(editingId ? { campaignId: editingId } : {}), ...(test ? { testEmail } : { scheduledFor: later ? new Date(schedule).toISOString() : undefined }) }) })
       const data = await res.json()
       if (!res.ok || (test && !data.success)) throw new Error(data.error || "Email could not be sent")
       if (test) setNotice(`Test email sent to ${testEmail}. Check your inbox before launching.`)
@@ -198,8 +203,8 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
     finally { setBusy(false); setTestBusy(false) }
   }
   const draftSnapshot = useCallback(() => {
-    return JSON.stringify({ name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo })
-  }, [name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo])
+    return JSON.stringify({ name, subject, preheader, html, showHeaderBrand, headerText, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo })
+  }, [name, subject, preheader, html, showHeaderBrand, headerText, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo])
   const persistDraft = useCallback(async (manual: boolean) => {
     if (draftRequestInFlight.current || initializing) return
     if (!(name.trim() || subject.trim() || html.trim())) return
@@ -210,7 +215,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
     if (manual) { setNotice(""); setSavingDraft(true) }
     else { setAutoSaving(true); setDraftSaveStatus("Saving changes…") }
     try {
-      const res = await fetch("/api/admin/marketing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ saveDraft: true, ...(editingId ? { campaignId: editingId } : {}), name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, from: sender, replyTo }) })
+      const res = await fetch("/api/admin/marketing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ saveDraft: true, ...(editingId ? { campaignId: editingId } : {}), name, subject, preheader, html, showHeaderBrand, headerText, provider, audience, audienceId, audienceIds, manualEmails, from: sender, replyTo }) })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Unable to save draft")
       const isNewDraft = !editingId
@@ -227,7 +232,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
       draftRequestInFlight.current = false
       setSavingDraft(false); setAutoSaving(false)
     }
-  }, [initializing, name, subject, html, editingId, router, draftSnapshot, preheader, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo])
+  }, [initializing, name, subject, html, showHeaderBrand, headerText, editingId, router, draftSnapshot, preheader, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo])
   async function saveDraft() {
     await persistDraft(true)
   }
@@ -237,7 +242,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
     if (snapshot === lastSavedDraftSnapshot.current) return
     const timer = setTimeout(() => { void persistDraft(false) }, 1200)
     return () => clearTimeout(timer)
-  }, [name, subject, preheader, html, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo, editingId, initializing, draftSnapshot, persistDraft])
+  }, [name, subject, preheader, html, showHeaderBrand, headerText, provider, audience, audienceId, audienceIds, manualEmails, sender, replyTo, editingId, initializing, draftSnapshot, persistDraft])
   const audienceName = audienceIds.map(id => id === "manual" ? "Pasted recipients" : [...systemAudiences, ...audiences].find(a => a.id === id)?.name || "Audience").join(", ") || "Choose an audience"
   return <EmailCampaignShell>
     <CampaignBack />
@@ -249,6 +254,7 @@ export default function EmailCampaignComposer({ duplicateId, editId }: { duplica
       {step === 1 && <section className="mx-auto max-w-3xl space-y-6 rounded-xl border bg-white p-6 sm:p-8 border-border"><div><h2 className="text-xl font-semibold">Who are you writing to?</h2><p className="mt-1 text-sm text-muted-foreground">Select one or more live system audiences and saved lists. Live audiences update as records are added.</p></div><div className="space-y-5"><div><h3 className="mb-2 text-sm font-semibold">Live system audiences</h3><div className="grid gap-2 sm:grid-cols-2">{systemAudiences.map(a => <label key={a.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${audienceIds.includes(a.id) ? "border-retail bg-retail/5" : "border-border"}`}><input type="checkbox" checked={audienceIds.includes(a.id)} onChange={e => { setRecipients(null); setAudienceIds(prev => e.target.checked ? [...prev, a.id] : prev.filter(id => id !== a.id)) }} className="mt-1" /><span className="min-w-0"><span className="flex items-center justify-between gap-2 text-sm font-medium">{a.name}<span className="text-xs font-normal text-muted-foreground">{a.contactCount.toLocaleString()}</span></span><span className="mt-1 block text-xs text-muted-foreground">{a.description}</span></span></label>)}</div></div><div><h3 className="mb-2 text-sm font-semibold">Saved audiences</h3>{audiences.length ? <div className="grid gap-2 sm:grid-cols-2">{audiences.map(a => <label key={a.id} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${audienceIds.includes(a.id) ? "border-retail bg-retail/5" : "border-border"}`}><input type="checkbox" checked={audienceIds.includes(a.id)} onChange={e => { setRecipients(null); setAudienceIds(prev => e.target.checked ? [...prev, a.id] : prev.filter(id => id !== a.id)) }} /><span className="flex min-w-0 flex-1 items-center justify-between gap-2 text-sm font-medium"><span className="truncate">{a.name}</span><span className="text-xs font-normal text-muted-foreground">{a.contactCount.toLocaleString()}</span></span></label>)}</div> : <p className="text-xs text-muted-foreground">No saved lists yet.</p>}</div><label className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${audienceIds.includes("manual") ? "border-retail bg-retail/5" : "border-border"}`}><input type="checkbox" checked={audienceIds.includes("manual")} onChange={e => { setRecipients(null); setAudienceIds(prev => e.target.checked ? [...prev, "manual"] : prev.filter(id => id !== "manual")) }} /><span className="text-sm font-medium">Pasted recipients</span></label>{audienceIds.includes("manual") && <label className="block text-sm font-medium">Email addresses<textarea rows={5} className={`${inputClass} font-mono`} value={manualEmails} onChange={e => { setRecipients(null); setManualEmails(e.target.value) }} placeholder={"Ada <ada@example.com>\nola@example.com"} /></label>}</div><Link href={`${emailRoot}/audiences`} className="inline-flex items-center gap-2 text-sm text-retail"><Users className="h-4 w-4" />Manage audiences and imports</Link><div className="rounded-xl bg-slate-50 p-5"><p className="text-2xl font-semibold">{counting ? "Counting…" : (recipients?.deliverable ?? 0).toLocaleString()} <span className="text-sm font-normal text-muted-foreground">eligible recipients</span></p><p className="mt-2 text-xs text-muted-foreground">{recipients?.suppressed || 0} unsubscribed contacts excluded. Duplicate addresses across audiences are counted once. Suppression is checked again when sending.</p>{recipients?.preview.map(r => <p key={r.email} className="mt-2 text-xs text-muted-foreground">{r.name && `${r.name} · `}{r.email}</p>)}</div><p className="text-xs text-muted-foreground">Campaign audience resolution is capped at 500 unique contacts.</p></section>}
       {step === 2 && <div className="grid items-start gap-5 xl:grid-cols-2"><section className="space-y-4 rounded-xl border bg-white p-5 border-border">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Design your email</h2><p className="mt-1 text-xs text-muted-foreground">Choose a ready-made layout, personalize it, and preview on desktop or mobile.</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setShowTemplateLibrary(value => !value)}><BookmarkPlus className="h-4 w-4" />{showTemplateLibrary ? "Close library" : "Browse templates"}</Button><Button size="sm" variant="outline" onClick={() => { if (!source || !/<html|<body/i.test(html) || confirm("The visual editor simplifies full HTML documents. Continue?")) setSource(!source) }}><Code2 className="h-4 w-4" />{source ? "Visual editor" : "HTML source"}</Button></div></div>
+        <div className="grid gap-4 rounded-xl border bg-slate-50/70 p-4 sm:grid-cols-[1fr_1.4fr] sm:items-end"><label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" checked={showHeaderBrand} onChange={event => setShowHeaderBrand(event.target.checked)} className="h-4 w-4 accent-blue-600" /><span>Show MartPoint text in header</span></label><label className="block text-sm font-medium">Right-side header text<input className={inputClass} maxLength={120} value={headerText} onChange={event => setHeaderText(event.target.value)} placeholder="e.g. New season · Shop now" /><span className="mt-1 block text-xs font-normal text-muted-foreground">Shown at the far right of the email header.</span></label><p className="text-xs leading-5 text-muted-foreground sm:col-span-2">The header uses text only, with no logo image or symbol. Complete HTML imports keep their own header; edit those in HTML source.</p></div>
         {showTemplateLibrary && <div className="space-y-4 rounded-xl border bg-slate-50/70 p-4">
           <div><h3 className="font-semibold">Choose a starting point</h3><p className="mt-1 text-xs text-muted-foreground">Every layout is editable. Add your own images and links after you apply it.</p></div>
           {templateWarning && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{templateWarning}</p>}

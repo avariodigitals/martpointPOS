@@ -13,7 +13,14 @@ export async function POST(request: Request) {
     const settings = await getEmailSettings()
     const footerSettings = await getEmailFooterSettings()
     // No tracking requests or functional unsubscribe links in a preview.
-    const html = buildMarketingHtml(applyMergeTags(body.html, { name: "Ada Okafor", email: "ada@example.com" }), "preview", getBaseUrl(), String(body.preheader || ""), footerSettings.social)
+    const html = buildMarketingHtml(
+      applyMergeTags(body.html, { name: "Ada Okafor", email: "ada@example.com" }),
+      "preview",
+      getBaseUrl(),
+      String(body.preheader || ""),
+      footerSettings.social,
+      { showBrand: body.showHeaderBrand !== false, rightText: String(body.headerText || "").slice(0, 120) },
+    )
       .replace(/<img[^>]+\/api\/marketing\/track\/open\/preview[^>]*>/gi, "")
       .replace(/href="[^"]*\/api\/marketing\/track\/click\/preview[^\"]*"/gi, 'href="#"')
       .replace(/href="[^"]*\/unsubscribe\?t=preview"/gi, 'href="#"')

@@ -34,6 +34,8 @@ export const SYSTEM_EMAIL_AUDIENCES = [
 
 export type SystemEmailAudienceId = typeof SYSTEM_EMAIL_AUDIENCES[number]["id"]
 export function getSystemEmailAudience(id: string) { return SYSTEM_EMAIL_AUDIENCES.find((audience) => audience.id === id) }
+// This table name comes from the fixed, server-owned audience registry.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function fromSystemAudienceTable(table: string) { return (supabase as any).from(table) }
 
 function systemAudienceQuery(id: string) {
@@ -244,7 +246,14 @@ export function applyMergeTags(input: string, recipient: MarketingRecipient): st
  *  - rewrites http(s) links through the click tracker
  *  - injects the hidden preheader, unsubscribe footer and open pixel
  */
-export function buildMarketingHtml(html: string, token: string, baseUrl: string, preheader?: string, socialLinks: Record<string, string> = {}): string {
+export function buildMarketingHtml(
+  html: string,
+  token: string,
+  baseUrl: string,
+  preheader?: string,
+  socialLinks: Record<string, string> = {},
+  header: { showBrand?: boolean; rightText?: string } = {},
+): string {
   const base = baseUrl.replace(/\/$/, "")
 
   const preheaderBlock = preheader
@@ -290,6 +299,11 @@ export function buildMarketingHtml(html: string, token: string, baseUrl: string,
   You are receiving this email because you subscribed to MartPoint updates or shared your details with our team.<br>
   <a href="${unsubUrl}" style="color:#6b7280;text-decoration:underline">Unsubscribe</a> from these emails &middot; MartPoint &middot; martpoint.com.ng
 </div>`
+  const brandText = header.showBrand === false ? "" : `<span style="color:#101b52;font-family:Arial,Helvetica,sans-serif;font-size:23px;line-height:1;font-weight:700;letter-spacing:-.6px">Mart<span style="color:#0757f5">Point</span></span>`
+  const rightText = String(header.rightText || "").trim()
+  const headerBlock = brandText || rightText
+    ? `<div style="padding:18px 24px;border-bottom:1px solid #f1f5f9"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="left" valign="middle">${brandText}</td><td align="right" valign="middle" style="color:#475569;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.4">${escapeHtml(rightText)}</td></tr></table></div>`
+    : ""
   const pixel = `<img src="${base}/api/marketing/track/open/${encodeURIComponent(token)}" width="1" height="1" alt="" style="display:none" />`
 
   // Full documents keep their own layout — just add footer + pixel
@@ -302,12 +316,7 @@ export function buildMarketingHtml(html: string, token: string, baseUrl: string,
   return `${preheaderBlock}<div style="margin:0;padding:0;background:#f4f5f7">
   <div style="max-width:620px;margin:0 auto;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">
     <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">
-      <div style="padding:18px 24px;border-bottom:1px solid #f1f5f9">
-        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-          <td width="38" height="38" align="center" valign="middle" style="width:38px;height:38px;border-radius:9px;background:#0757f5;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:21px;line-height:38px;font-weight:700">M</td>
-          <td style="padding-left:10px;color:#101b52;font-family:Arial,Helvetica,sans-serif;font-size:23px;line-height:1;font-weight:700;letter-spacing:-.6px">Mart<span style="color:#0757f5">Point</span></td>
-        </tr></table>
-      </div>
+      ${headerBlock}
       <div style="padding:24px;font-size:15px;line-height:1.65;color:#1f2937">
         ${body}
       </div>
@@ -398,6 +407,7 @@ export async function executeCampaign(campaignId: string): Promise<{ sent: numbe
       baseUrl,
       campaign.preheader || undefined,
       footerSettings.social,
+      { showBrand: campaign.show_header_brand !== false, rightText: campaign.header_text || "" },
     )
 
     const ok = await sendEmail({

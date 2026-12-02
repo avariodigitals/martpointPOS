@@ -62,6 +62,8 @@ export async function GET(
       name: campaign.name,
       subject: campaign.subject,
       preheader: campaign.preheader || "",
+      showHeaderBrand: campaign.show_header_brand !== false,
+      headerText: campaign.header_text || "",
       html: campaign.html,
       text: campaign.text,
       audience: campaign.audience,

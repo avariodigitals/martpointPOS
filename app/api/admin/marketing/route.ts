@@ -108,6 +108,8 @@ export async function POST(request: Request) {
       scheduledFor,
       from,
       replyTo,
+      showHeaderBrand,
+      headerText,
     } = body
 
     if (!isSupabaseConfigured()) {
@@ -141,6 +143,7 @@ export async function POST(request: Request) {
         provider: providerOverride || "default", status: "draft", recipient_count: 0,
         recipients_snapshot: selectedIds.includes("manual") ? parseManualEmails(String(manualEmails || "")) : [],
         from_address: String(from || ""), reply_to: String(replyTo || ""),
+        show_header_brand: showHeaderBrand !== false, header_text: String(headerText || "").slice(0, 120),
         audience_name: sources.map((source) => source.name).join(", ") || null,
         scheduled_for: null,
       }
@@ -185,7 +188,7 @@ export async function POST(request: Request) {
       const token = crypto.randomUUID()
       const recipient = { email: to, name: "Test User" }
       const footerSettings = await getEmailFooterSettings()
-      const trackedHtml = buildMarketingHtml(applyMergeTags(html, recipient), token, baseUrl, preheader, footerSettings.social)
+      const trackedHtml = buildMarketingHtml(applyMergeTags(html, recipient), token, baseUrl, preheader, footerSettings.social, { showBrand: showHeaderBrand !== false, rightText: String(headerText || "").slice(0, 120) })
       const sent = await sendEmail({
         to,
         subject: `[TEST] ${applyMergeTags(subject, recipient)}`,
@@ -277,6 +280,8 @@ export async function POST(request: Request) {
       recipients_snapshot: deliverable,
       from_address: fromAddress,
       reply_to: replyAddress,
+      show_header_brand: showHeaderBrand !== false,
+      header_text: String(headerText || "").slice(0, 120),
       audience_name: audienceName || null,
       scheduled_for: isScheduled ? scheduledDate.toISOString() : null,
       created_by: session.username || session.name || "admin",

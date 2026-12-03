@@ -10,6 +10,7 @@ import { registerAgreementDocument } from "@/lib/partner-generated-docs"
 import { AGREEMENT_TEMPLATE_VERSION, generatePartnerAgreementPdf, type AgreementInput } from "@/lib/partner-agreement"
 import { sendEmail } from "@/lib/email"
 import { escapeHtml } from "@/lib/email-html"
+import { agreementSubmissionReturnUrl, isNativeAgreementSubmission, readAgreementSubmission } from "@/lib/partner-agreement-submission"
 
 export const dynamic = "force-dynamic"
 
@@ -99,12 +100,26 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let body: Record<string, unknown>
+  try {
+    body = await readAgreementSubmission(request)
+  } catch {
+    return NextResponse.json({ error: "The signing form could not be read. Please reload the agreement and try again." }, { status: 400 })
+  }
+  const response = await submitAgreement(request, body)
+  if (!isNativeAgreementSubmission(request)) return response
+  const result = await response.json()
+  // Return native forms to their private link so a browser GET never loses it.
+  return NextResponse.redirect(agreementSubmissionReturnUrl(request, body.token,
+    response.ok ? undefined : String(result.error || "Could not sign the agreement. Please try again.")), 303)
+}
+
+async function submitAgreement(request: Request, body: Record<string, unknown>) {
   const limited = await checkRateLimit(request, { key: "partner-agreement-signing-submit", max: 5, windowSeconds: 3600 })
   if (!limited.allowed) return NextResponse.json({ error: "Too many signing attempts. Please contact MartPoint." }, { status: 429 })
   if (!isSupabaseConfigured()) return NextResponse.json({ error: "Signing is not available" }, { status: 503 })
 
   try {
-    const body = await request.json()
     const token = String(body.token || "")
     const signerName = String(body.signerName || "").trim()
     const signerTitle = String(body.signerTitle || "").trim()
@@ -114,7 +129,11 @@ export async function POST(request: Request) {
     }
 
     const { data: signing, error } = await loadRequest(token)
-    if (error || !signing) return NextResponse.json({ error: "This signing link is invalid or expired" }, { status: 404 })
+    if (error) {
+      console.error("[agreement signing submit] database lookup failed:", error.message)
+      return NextResponse.json({ error: "We could not verify this agreement right now. Please try again." }, { status: 503 })
+    }
+    if (!signing) return NextResponse.json({ error: "This signing link is invalid or expired" }, { status: 404 })
     if (signing.status === "EXECUTED") return NextResponse.json({ error: "This agreement has already been signed by both parties" }, { status: 409 })
     if (signing.status !== "AWAITING_PARTNER" || new Date(signing.token_expires_at as string) <= new Date()) {
       return NextResponse.json({ error: "This signing link has expired or been replaced. Contact MartPoint for a current link." }, { status: 410 })

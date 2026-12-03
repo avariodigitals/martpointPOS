@@ -7,11 +7,11 @@ export const metadata = { robots: { index: false, follow: false } }
 export default async function SignPartnerAgreementPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>
+  searchParams: Promise<{ token?: string; submissionError?: string }>
 }) {
-  const { token = "" } = await searchParams
+  const { token = "", submissionError = "" } = await searchParams
   let initialDetails: SigningDetails | null = null
-  let initialError = token ? "" : "This signing link is invalid or expired."
+  let initialError = token ? submissionError.slice(0, 300) : "This signing link is invalid or expired."
 
   if (token) {
     try {

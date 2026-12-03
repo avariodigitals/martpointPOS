@@ -135,15 +135,16 @@ export default function SignPartnerAgreementClient({
                     {completeUrl && <p className="mt-3"><a className="underline" href={completeUrl} target="_blank" rel="noreferrer">Download your signed copy</a></p>}
                   </div>
                 ) : (
-                  <form className="mt-6 space-y-4" onSubmit={signAgreement}>
+                  <form className="mt-6 space-y-4" method="post" action="/api/partners/sign-agreement" onSubmit={signAgreement}>
+                    <input type="hidden" name="token" value={token} />
                     <label className="block text-sm font-medium">Your full legal name
-                      <input required minLength={3} autoComplete="name" value={signerName} onChange={(e) => { setSignerName(e.target.value); setError("") }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+                      <input name="signerName" required minLength={3} autoComplete="name" value={signerName} onChange={(e) => { setSignerName(e.target.value); setError("") }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
                     </label>
                     <label className="block text-sm font-medium">Your title / authority to sign
-                      <input required minLength={2} autoComplete="organization-title" value={signerTitle} onChange={(e) => { setSignerTitle(e.target.value); setError("") }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" placeholder="e.g. Managing Director" />
+                      <input name="signerTitle" required minLength={2} autoComplete="organization-title" value={signerTitle} onChange={(e) => { setSignerTitle(e.target.value); setError("") }} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" placeholder="e.g. Managing Director" />
                     </label>
                     <label className="flex items-start gap-2 text-sm">
-                      <input type="checkbox" checked={confirmAuthority} onChange={(e) => { setConfirmAuthority(e.target.checked); setError("") }} />
+                      <input name="confirmAuthority" value="true" required type="checkbox" checked={confirmAuthority} onChange={(e) => { setConfirmAuthority(e.target.checked); setError("") }} />
                       <span>I confirm I am authorised to sign this agreement for the partner named above. I intend my typed name and submission to be my electronic signature and agree to the terms in the linked PDF.</span>
                     </label>
                     {error && <p className="text-sm text-red-600">{error}</p>}

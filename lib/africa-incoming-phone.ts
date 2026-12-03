@@ -47,8 +47,8 @@ export class AfricaIncomingPhone {
   }
   async start(queues: string[]) {
     if (this.client || this.snapshot.state === "connecting") return;
-    // `start` is called directly from the staff member's click, which lets the
-    // browser unlock Web Audio before an incoming call arrives.
+    // Browsers may block ring audio until the staff member interacts with the
+    // page; the call can still connect and request microphone access on answer.
     this.prepareRinger();
     const generation = ++this.generation;
     this.stopped = false; this.shouldReconnect = true; this.queues = queues; this.failures = 0;

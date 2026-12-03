@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import {
   ArrowLeft, Save, Loader2, Building2, ClipboardCheck, Activity, Lock, Landmark,
   Headset, HeartHandshake, ShieldCheck, AlertTriangle, Trash2, Pencil, X,
-  CheckCircle2, MapPin, Users, CreditCard, Plus, Rocket, Paperclip, FileText, Download, Mail,
+  CheckCircle2, MapPin, Users, CreditCard, Plus, Rocket, Paperclip, FileText, Download, Mail, CalendarDays,
 } from "lucide-react"
 import type { Business, BusinessStatus, BusinessBranch, BusinessUser, OnboardingStages, OnboardingStageKey } from "@/lib/businesses"
 import type { LeadEmailRecord } from "@/lib/lead-email-outbound"
@@ -19,6 +19,7 @@ import { LocationFields } from "@/components/location-fields"
 import { enumLabel, roleLabel } from "@/lib/utils"
 import { SupportTicketsPanel } from "@/components/admin/support-tickets-panel"
 import { AzeraCallNotesTimeline } from "@/components/admin/azera-call-notes-timeline"
+import { BusinessMeetingsPanel } from "@/components/admin/business-meetings-panel"
 
 interface Props {
   business: Business
@@ -52,6 +53,7 @@ const TABS: Tab[] = [
   { key: "subscription", label: "Subscription", icon: CreditCard, enabled: true },
   { key: "activity", label: "Activity", icon: Activity, enabled: true },
   { key: "email", label: "Email", icon: Mail, enabled: true },
+  { key: "meetings", label: "Meetings", icon: CalendarDays, enabled: true },
   { key: "finance", label: "Finance", icon: Landmark, enabled: true, href: (id: string) => `/admin/businesses/${id}/finance` },
   { key: "deployment", label: "Deployment", icon: Lock, enabled: true },
   { key: "partner", label: "Partner", icon: Lock, enabled: false },
@@ -525,6 +527,7 @@ export function BusinessDetail({
       </div>
 
       {tab === "support" && <SupportTicketsPanel type="business" id={business.id}/>}
+      {tab === "meetings" && <BusinessMeetingsPanel businessId={business.id} />}
 
       {tab === "overview" && (
         <Card>

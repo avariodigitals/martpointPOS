@@ -1,15 +1,17 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Loader2, ChevronLeft, ChevronRight, Video, Calendar, Clock, FileText, Users } from "lucide-react"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { Loader2, ChevronLeft, ChevronRight, Video, Calendar, Clock, FileText, Users, Building2, Plus, X } from "lucide-react"
 import { isValidTimeZone, ymdInTz } from "@/lib/scheduling"
 
 interface CalendarMeeting {
   id: string
-  source: "lead" | "partner"
+  source: "lead" | "partner" | "business"
   leadId: string
+  businessId?: string
   customerToken: string
   title: string
   scheduledAt: string
@@ -28,6 +30,13 @@ interface CalendarMeeting {
   leadBusinessName: string
   leadEmail: string
   leadPhone: string
+}
+
+interface BusinessOption {
+  id: string
+  businessName: string
+  primaryContactName: string
+  primaryEmail: string
 }
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -49,12 +58,36 @@ function meetingDateKey(scheduledAt: string, tz?: string) {
   return ymdInTz(new Date(scheduledAt), tz && isValidTimeZone(tz) ? tz : VIEWER_TZ)
 }
 
+function defaultMeetingDateTime() {
+  const local = new Date(Date.now() + 60 * 60 * 1000)
+  local.setMinutes(Math.ceil(local.getMinutes() / 15) * 15, 0, 0)
+  local.setMinutes(local.getMinutes() - local.getTimezoneOffset())
+  return local.toISOString().slice(0, 16)
+}
+
 export default function AdminCalendarPage() {
   const [today] = useState(() => new Date())
   const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
   const [meetings, setMeetings] = useState<CalendarMeeting[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Date | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [businesses, setBusinesses] = useState<BusinessOption[]>([])
+  const [businessesLoading, setBusinessesLoading] = useState(false)
+  const [savingMeeting, setSavingMeeting] = useState(false)
+  const [scheduleError, setScheduleError] = useState("")
+  const [scheduleMessage, setScheduleMessage] = useState("")
+  const [scheduleForm, setScheduleForm] = useState({
+    businessId: "",
+    title: "Business meeting",
+    scheduledAt: defaultMeetingDateTime(),
+    durationMinutes: 30,
+    timezone: isValidTimeZone(VIEWER_TZ) ? VIEWER_TZ : "Africa/Lagos",
+    meetingLink: "",
+    provider: "",
+    notes: "",
+  })
 
   useEffect(() => {
     const start = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1)
@@ -69,7 +102,64 @@ export default function AdminCalendarPage() {
       })
       .catch(() => setMeetings([]))
       .finally(() => setLoading(false))
-  }, [viewDate])
+  }, [viewDate, refreshKey])
+
+  const openSchedule = () => {
+    setScheduleError("")
+    setScheduleMessage("")
+    setScheduleForm((form) => ({ ...form, scheduledAt: defaultMeetingDateTime() }))
+    setScheduleOpen(true)
+    if (!businesses.length && !businessesLoading) {
+      setBusinessesLoading(true)
+      fetch("/api/admin/businesses", { cache: "no-store" })
+        .then(async (res) => {
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.error || "Could not load businesses")
+          setBusinesses((data.businesses || []) as BusinessOption[])
+        })
+        .catch((error) => setScheduleError(error instanceof Error ? error.message : "Could not load businesses"))
+        .finally(() => setBusinessesLoading(false))
+    }
+  }
+
+  const scheduleBusinessMeeting = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setSavingMeeting(true)
+    setScheduleError("")
+    setScheduleMessage("")
+    const business = businesses.find((item) => item.id === scheduleForm.businessId)
+    if (!business) {
+      setScheduleError("Select a business first")
+      setSavingMeeting(false)
+      return
+    }
+    try {
+      const response = await fetch(`/api/admin/businesses/${business.id}/meetings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: scheduleForm.title,
+          scheduledAt: new Date(scheduleForm.scheduledAt).toISOString(),
+          durationMinutes: scheduleForm.durationMinutes,
+          timezone: scheduleForm.timezone,
+          meetingLink: scheduleForm.meetingLink,
+          provider: scheduleForm.provider,
+          notes: scheduleForm.notes,
+        }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || "Could not schedule meeting")
+      setRefreshKey((key) => key + 1)
+      setScheduleMessage(data.emailSent
+        ? `Meeting scheduled and emailed to ${business.primaryContactName || business.businessName}.`
+        : `Meeting scheduled for ${business.businessName}; the contact email could not be sent.`)
+      setScheduleForm((form) => ({ ...form, businessId: "", notes: "", meetingLink: "" }))
+    } catch (error) {
+      setScheduleError(error instanceof Error ? error.message : "Could not schedule meeting")
+    } finally {
+      setSavingMeeting(false)
+    }
+  }
 
   const calendarGrid = useMemo(() => {
     const year = viewDate.getFullYear()
@@ -121,9 +211,10 @@ export default function AdminCalendarPage() {
             <Calendar className="w-5 h-5" />
             Meeting Calendar
           </h2>
-          <p className="text-muted-foreground">Track scheduled lead demos and partner meetings.</p>
+          <p className="text-muted-foreground">Track lead demos, business meetings and partner meetings.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button size="sm" onClick={openSchedule}><Plus className="mr-1.5 h-4 w-4" /> Schedule business meeting</Button>
           <Button variant="outline" size="sm" onClick={prevMonth}>
             <ChevronLeft className="w-4 h-4" />
           </Button>
@@ -195,10 +286,10 @@ export default function AdminCalendarPage() {
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-medium text-sm">{m.title}</p>
                     <div className="flex items-center gap-1 shrink-0">
-                      {m.source === "partner" && (
+                      {m.source !== "lead" && (
                         <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 font-medium flex items-center gap-1">
-                          <Users className="w-3 h-3" />
-                          Partner
+                          {m.source === "partner" ? <Users className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
+                          {m.source === "partner" ? "Partner" : "Business"}
                         </span>
                       )}
                       <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-muted font-medium">
@@ -213,6 +304,10 @@ export default function AdminCalendarPage() {
                     >
                       {m.leadFullName}
                       {m.leadBusinessName ? ` · ${m.leadBusinessName}` : ""}
+                    </a>
+                  ) : m.source === "business" ? (
+                    <a href={`/admin/businesses/${m.businessId || m.leadId}`} className="block text-xs text-muted-foreground hover:text-retail hover:underline w-fit">
+                      {m.leadFullName} · {m.leadBusinessName}
                     </a>
                   ) : (
                     <p className="text-xs text-muted-foreground">{m.leadFullName} · {m.leadBusinessName}</p>
@@ -268,6 +363,77 @@ export default function AdminCalendarPage() {
           </CardContent>
         </Card>
       </div>
+
+      {scheduleOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !savingMeeting) setScheduleOpen(false)
+        }}>
+          <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl" role="dialog" aria-modal="true" aria-labelledby="schedule-business-meeting-title">
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle id="schedule-business-meeting-title">Schedule a business meeting</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">The meeting will appear on this calendar and the business record.</p>
+              </div>
+              <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => setScheduleOpen(false)} disabled={savingMeeting}><X className="h-4 w-4" /></Button>
+            </CardHeader>
+            <CardContent>
+              {scheduleError && <p className="mb-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{scheduleError}</p>}
+              {scheduleMessage && <p className="mb-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">{scheduleMessage}</p>}
+              <form className="space-y-4" onSubmit={scheduleBusinessMeeting}>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Business
+                  <SearchableSelect aria-label="Business" className="h-10 rounded-md border border-input bg-background px-3 text-sm" required value={scheduleForm.businessId} onChange={(event) => setScheduleForm((form) => ({ ...form, businessId: event.target.value }))}>
+                    <option value="">{businessesLoading ? "Loading businesses…" : "Select a business"}</option>
+                    {businesses.map((business) => <option key={business.id} value={business.id}>{business.businessName} · {business.primaryContactName}</option>)}
+                  </SearchableSelect>
+                </label>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Meeting title
+                  <input required maxLength={200} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={scheduleForm.title} onChange={(event) => setScheduleForm((form) => ({ ...form, title: event.target.value }))} />
+                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-sm font-medium">
+                    Date and time
+                    <input required type="datetime-local" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={scheduleForm.scheduledAt} onChange={(event) => setScheduleForm((form) => ({ ...form, scheduledAt: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-1.5 text-sm font-medium">
+                    Duration
+                    <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={scheduleForm.durationMinutes} onChange={(event) => setScheduleForm((form) => ({ ...form, durationMinutes: Number(event.target.value) }))}>
+                      {[15, 30, 45, 60, 90, 120].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
+                    </select>
+                  </label>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5 text-sm font-medium">
+                    Time zone
+                    <input required className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={scheduleForm.timezone} onChange={(event) => setScheduleForm((form) => ({ ...form, timezone: event.target.value }))} />
+                  </label>
+                  <label className="block space-y-1.5 text-sm font-medium">
+                    Meeting provider
+                    <input maxLength={100} placeholder="e.g. Google Meet or On-site" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={scheduleForm.provider} onChange={(event) => setScheduleForm((form) => ({ ...form, provider: event.target.value }))} />
+                  </label>
+                </div>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Meeting link
+                  <input type="url" maxLength={2000} placeholder="Optional https:// link" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={scheduleForm.meetingLink} onChange={(event) => setScheduleForm((form) => ({ ...form, meetingLink: event.target.value }))} />
+                </label>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Notes for the business contact
+                  <textarea maxLength={5000} rows={3} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={scheduleForm.notes} onChange={(event) => setScheduleForm((form) => ({ ...form, notes: event.target.value }))} />
+                </label>
+                <p className="text-xs text-muted-foreground">A meeting notice is emailed to the business contact after scheduling.</p>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={() => setScheduleOpen(false)} disabled={savingMeeting}>Close</Button>
+                  <Button type="submit" disabled={savingMeeting || businessesLoading || businesses.length === 0}>
+                    {savingMeeting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Calendar className="mr-2 h-4 w-4" />}
+                    Schedule meeting
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   )
 }

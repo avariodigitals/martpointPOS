@@ -55,6 +55,9 @@ export function LoginForm({ logo, sessionExpired = false, invited = false, initi
         return
       }
 
+      // A manual phone pause only applies to the previous session. Each fresh
+      // login should restore the user's assigned browser-phone availability.
+      try { window.sessionStorage.removeItem("martpoint.azeraBrowserPhone.manuallyOffline") } catch { /* storage may be disabled */ }
       router.push("/admin")
       router.refresh()
     } catch {

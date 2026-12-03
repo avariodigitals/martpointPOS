@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { data: signing, error: signingError } = await supabase
     .from("partner_agreement_signing")
-    .select("id, agreement_id, source_document_id, token_expires_at, status")
+    .select("id, agreement_id, source_document_id, token_hash, token_expires_at, status")
     .eq("application_id", applicationId)
     .eq("status", "AWAITING_PARTNER")
     .order("created_at", { ascending: false })
@@ -70,6 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .update({ token_hash: tokenHash, token_expires_at: expiresAt, email_sent: false, email_sent_at: null, updated_at: now })
     .eq("id", signing.id)
     .eq("status", "AWAITING_PARTNER")
+    .eq("token_hash", signing.token_hash as string)
     .gt("token_expires_at", now)
     .select("id")
     .maybeSingle()

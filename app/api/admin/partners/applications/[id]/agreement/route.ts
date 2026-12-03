@@ -70,7 +70,7 @@ export async function GET(
   const mp = await getMartPointEntity()
   const { data: assignedUsers } = await supabase
     .from("users")
-    .select("id, name, username, email, role")
+    .select("id, name, username, email, role, roles")
     .eq("status", "ACTIVE")
     .order("name")
   const earningBases = earningBasesFor(partnerType).map((b) => ({
@@ -258,14 +258,18 @@ export async function POST(
 
     const { data: activeUsers, error: activeUsersError } = await supabase
       .from("users")
-      .select("name, email, role")
+      .select("name, email, role, roles")
       .eq("status", "ACTIVE")
     if (activeUsersError) {
       return NextResponse.json({ error: "Could not verify the assigned MartPoint users" }, { status: 500 })
     }
     const users = activeUsers || []
+    const userHasAnyRole = (user: { role?: unknown; roles?: unknown }, allowed: string[]) => {
+      const roles = Array.isArray(user.roles) ? user.roles.filter((role): role is string => typeof role === "string") : []
+      return [...new Set([...(typeof user.role === "string" ? [user.role] : []), ...roles])].some((role) => allowed.includes(role))
+    }
     const ownerIsAssigned = users.some((user) =>
-      ["Admin", "Sales"].includes(user.role as string) &&
+      userHasAnyRole(user, ["Admin", "Sales"]) &&
       user.name === appointment.martpointOwnerName &&
       Boolean(user.email) && user.email === appointment.martpointOwnerEmail
     )
@@ -276,10 +280,10 @@ export async function POST(
       if (!commercial.rateOrFee?.trim()) {
         return NextResponse.json({ error: `Commercial section ${index + 1} needs a rate or fixed fee` }, { status: 400 })
       }
-      if (!users.some((user) => ["Admin", "Finance"].includes(user.role as string) && user.name === commercial.financeApprover)) {
+      if (!users.some((user) => userHasAnyRole(user, ["Admin", "Finance"]) && user.name === commercial.financeApprover)) {
         return NextResponse.json({ error: `Select an active Finance or Admin user for commercial section ${index + 1}` }, { status: 400 })
       }
-      if (!users.some((user) => user.role === "Admin" && user.name === commercial.managementApprover)) {
+      if (!users.some((user) => userHasAnyRole(user, ["Admin"]) && user.name === commercial.managementApprover)) {
         return NextResponse.json({ error: `Select an active Admin user as the management approver for commercial section ${index + 1}` }, { status: 400 })
       }
     }

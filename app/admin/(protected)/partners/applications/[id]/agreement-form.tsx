@@ -102,6 +102,15 @@ interface AssignedUser {
   username: string
   email: string | null
   role: string
+  roles?: string[]
+}
+
+function assignedUserHasRole(user: AssignedUser, allowed: string[]) {
+  return [...new Set([user.role, ...(Array.isArray(user.roles) ? user.roles : [])])].some((role) => allowed.includes(role))
+}
+
+function assignedUserRoleLabel(user: AssignedUser) {
+  return [...new Set([user.role, ...(Array.isArray(user.roles) ? user.roles : [])])].join(" / ")
 }
 
 function SelectField({ label, value, onChange, options, placeholder = "Select…", disabled = false }: {
@@ -319,7 +328,10 @@ export function AgreementForm({ applicationId, onGenerated }: {
         if (data.draft.previewUrl) window.open(data.draft.previewUrl, "_blank")
         void load()
       } else {
-        setMsg(data.error || "Generation failed")
+        const validationDetails = Array.isArray(data.validationErrors)
+          ? data.validationErrors.filter((item: unknown): item is string => typeof item === "string")
+          : []
+        setMsg([data.error || "Generation failed", ...validationDetails].join(" "))
       }
     } catch {
       setMsg("Network error. Please try again.")
@@ -652,7 +664,7 @@ export function AgreementForm({ applicationId, onGenerated }: {
                   const user = assignedUsers.find((u) => u.id === id)
                   setMartpointOwnerUserId(id)
                   setAppt((p) => ({ ...p, martpointOwnerName: user?.name || "", martpointOwnerEmail: user?.email || "" }))
-                }} options={assignedUsers.filter((u) => ["Admin", "Sales"].includes(u.role) && Boolean(u.email)).map((u) => ({ value: u.id, label: `${u.name || u.username} · ${u.role}` }))} placeholder="Select an Admin or Sales user with email" />
+                }} options={assignedUsers.filter((u) => assignedUserHasRole(u, ["Admin", "Sales"]) && Boolean(u.email)).map((u) => ({ value: u.id, label: `${u.name || u.username} · ${assignedUserRoleLabel(u)}` }))} placeholder="Select an Admin or Sales user with email" />
                 <div className="sm:col-span-2"><Field label="Permitted activities" textarea value={appt.permittedActivities || ""} onChange={apptField("permittedActivities")} /></div>
                 <div className="sm:col-span-2"><Field label="Express prohibitions" textarea value={appt.additionalProhibitions || ""} onChange={apptField("additionalProhibitions")} /></div>
               </div>
@@ -707,8 +719,8 @@ export function AgreementForm({ applicationId, onGenerated }: {
                     <Field label={fixedChannelTerms ? "Maximum renewal period" : "Renewal duration (if approved)"} value={c.renewalDuration} onChange={setComm(i, "renewalDuration")} readOnly={fixedChannelTerms} placeholder="None, or approved duration" />
                     <Field label="Refund / chargeback treatment" value={c.reversalRule} onChange={setComm(i, "reversalRule")} />
                     <Field label="Split / non-stacking rule" value={c.splitRule} onChange={setComm(i, "splitRule")} />
-                    <SelectField label="Finance approver" value={assignedUsers.find((u) => u.name === c.financeApprover && ["Admin", "Finance"].includes(u.role))?.id || ""} onChange={(id) => setComm(i, "financeApprover")(assignedUsers.find((u) => u.id === id)?.name || "")} options={assignedUsers.filter((u) => ["Admin", "Finance"].includes(u.role)).map((u) => ({ value: u.id, label: `${u.name || u.username} · ${u.role}` }))} placeholder="Select Finance or Admin user" />
-                    <SelectField label="Management approver" value={assignedUsers.find((u) => u.name === c.managementApprover && u.role === "Admin")?.id || ""} onChange={(id) => setComm(i, "managementApprover")(assignedUsers.find((u) => u.id === id)?.name || "")} options={assignedUsers.filter((u) => u.role === "Admin").map((u) => ({ value: u.id, label: `${u.name || u.username} · ${u.role}` }))} placeholder="Select an Admin user" />
+                    <SelectField label="Finance approver" value={assignedUsers.find((u) => u.name === c.financeApprover && assignedUserHasRole(u, ["Admin", "Finance"]))?.id || ""} onChange={(id) => setComm(i, "financeApprover")(assignedUsers.find((u) => u.id === id)?.name || "")} options={assignedUsers.filter((u) => assignedUserHasRole(u, ["Admin", "Finance"])).map((u) => ({ value: u.id, label: `${u.name || u.username} · ${assignedUserRoleLabel(u)}` }))} placeholder="Select Finance or Admin user" />
+                    <SelectField label="Management approver" value={assignedUsers.find((u) => u.name === c.managementApprover && assignedUserHasRole(u, ["Admin"]))?.id || ""} onChange={(id) => setComm(i, "managementApprover")(assignedUsers.find((u) => u.id === id)?.name || "")} options={assignedUsers.filter((u) => assignedUserHasRole(u, ["Admin"])).map((u) => ({ value: u.id, label: `${u.name || u.username} · ${assignedUserRoleLabel(u)}` }))} placeholder="Select an Admin user" />
                   </div>
                   <Field label="Payment and activation trigger" textarea value={c.trigger} onChange={setComm(i, "trigger")} />
                 </div>

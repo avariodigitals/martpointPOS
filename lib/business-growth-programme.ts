@@ -3,7 +3,7 @@ import { aiChat } from "./ai-chat"
 import { isSupabaseConfigured, supabase } from "./supabase"
 import { notifyAllAdmins } from "./admin-notifications"
 import { sendEmail, REPLY_TO } from "./email"
-import { calculateGrowthScore, growthEligibilityFlags, growthAssessmentSchema, redactContactDetails, DEFAULT_GROWTH_QUESTIONS, DEFAULT_GROWTH_RUBRIC, MAX_GROWTH_AWARDS, type GrowthQuestion } from "./business-growth-policy"
+import { calculateGrowthScore, growthEligibilityFlags, growthAssessmentSchema, redactContactDetails, DEFAULT_GROWTH_QUESTIONS, DEFAULT_GROWTH_RUBRIC, MAX_GROWTH_AWARDS, type GrowthAssessment, type GrowthQuestion } from "./business-growth-policy"
 export * from "./business-growth-policy"
 
 export const GROWTH_PROMPT_VERSION = "business-growth-v1"
@@ -57,33 +57,51 @@ export async function assessGrowthApplication(applicationId: string): Promise<{ 
       { role: "user" as const, content: `${prompt}\n\nKeep the response concise. Include no more than 6 evidence entries and keep each explanation to one short sentence.` },
     ]
     let result = await aiChat({ json: true, temperature: 0, maxTokens: 3600, timeoutMs: 30000, messages })
-    let parsedJson: unknown
-    try {
-      parsedJson = JSON.parse(result.content)
-    } catch {
-      // A long assessment can exceed a provider's output limit. Retry once with
-      // tighter output instructions instead of recording truncated JSON as a
-      // failed assessment immediately.
-      result = await aiChat({
-        json: true,
-        temperature: 0,
-        maxTokens: 3600,
-        timeoutMs: 30000,
-        messages: [
-          ...messages,
-          { role: "assistant", content: result.content.slice(-5000) },
-          { role: "user", content: "The previous JSON was incomplete. Return a complete, valid, concise JSON object matching the requested assessment schema. Keep summary and evidence brief; use at most 4 evidence entries." },
-        ],
-      })
+    let assessment: Omit<GrowthAssessment, "total_score"> | undefined
+    let lastFormatError = ""
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let parsedJson: unknown = undefined
       try {
         parsedJson = JSON.parse(result.content)
       } catch {
-        throw new Error("AI returned incomplete JSON after retry")
+        lastFormatError = "The response was not complete, valid JSON."
+      }
+
+      if (parsedJson !== undefined) {
+        const parsed = growthAssessmentSchema.safeParse(parsedJson)
+        if (parsed.success) {
+          assessment = parsed.data
+          break
+        }
+        lastFormatError = parsed.error.issues
+          .slice(0, 12)
+          .map((issue) => `${issue.path.join(".") || "response"}: ${issue.message}`)
+          .join("; ")
+      }
+
+      if (attempt === 0) {
+        // JSON mode only guarantees a JSON object, not that it follows our
+        // assessment schema. Give the model one repair attempt with the exact
+        // validation failures before leaving the application pending.
+        result = await aiChat({
+          json: true,
+          temperature: 0,
+          maxTokens: 3600,
+          timeoutMs: 30000,
+          messages: [
+            ...messages,
+            { role: "assistant", content: result.content.slice(-5000) },
+            {
+              role: "user",
+              content: `The previous response failed assessment validation: ${lastFormatError || "unknown format error"}. Return one corrected, complete JSON object matching every requested key and type. Keep strings concise, use integer scores within each category maximum, no more than 4 evidence entries, and no additional keys.`,
+            },
+          ],
+        })
       }
     }
-    const parsed = growthAssessmentSchema.safeParse(parsedJson)
-    if (!parsed.success) throw new Error("AI returned an invalid assessment format")
-    const assessment = parsed.data
+
+    if (!assessment) throw new Error(`AI returned an invalid assessment format after retry: ${lastFormatError || "unknown format error"}`)
     const total = calculateGrowthScore(assessment.criteria)
     const nextVersionQuery = await supabase.from("business_growth_assessments").select("version").eq("application_id", applicationId).order("version", { ascending: false }).limit(1)
     const version = Number(nextVersionQuery.data?.[0]?.version || 0) + 1

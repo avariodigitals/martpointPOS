@@ -31,7 +31,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle()
-  if (signingError || !signing) return NextResponse.json({ error: "There is no unsigned agreement to resend. Generate and review a new draft first." }, { status: 409 })
+  if (signingError) {
+    console.error("[agreement resend] active signing request lookup failed:", {
+      applicationId,
+      code: signingError.code,
+      message: signingError.message,
+    })
+    return NextResponse.json({ error: "Could not load the active signing request. Refresh and try again." }, { status: 500 })
+  }
+  if (!signing) return NextResponse.json({ error: "There is no unsigned agreement to resend. Generate and review a new draft first." }, { status: 409 })
   if (new Date(signing.token_expires_at as string) <= new Date()) {
     await supabase.from("partner_agreement_signing").update({ status: "EXPIRED", updated_at: new Date().toISOString() }).eq("id", signing.id).eq("status", "AWAITING_PARTNER")
     return NextResponse.json({ error: "This signing request has expired. Generate and review a new agreement draft before sending again." }, { status: 410 })
@@ -65,7 +73,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .gt("token_expires_at", now)
     .select("id")
     .maybeSingle()
-  if (rotateError || !rotated) return NextResponse.json({ error: "The signing request changed while resending. Refresh and check its current status." }, { status: 409 })
+  if (rotateError) {
+    console.error("[agreement resend] signing token refresh failed:", {
+      signingRequestId: signing.id,
+      code: rotateError.code,
+      message: rotateError.message,
+    })
+    return NextResponse.json({ error: "Could not refresh the signing link. Please retry; the agreement has not been resent." }, { status: 500 })
+  }
+  if (!rotated) return NextResponse.json({ error: "The signing request changed while resending. Refresh and check its current status." }, { status: 409 })
 
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://martpoint.com.ng"
   const signingUrl = `${baseUrl}/partners/sign-agreement?token=${encodeURIComponent(token)}`

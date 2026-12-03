@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { Hero } from "@/components/sections/hero"
+import { BusinessGrowthPromo } from "@/components/sections/business-growth-promo"
 import { TrustLayer } from "@/components/sections/trust-layer"
 import { ProductSplit } from "@/components/sections/product-split"
 import { PainPoints } from "@/components/sections/pain-points"
@@ -53,6 +54,7 @@ export default function Home() {
       <Header />
       <main className="flex-1">
         <Hero />
+        <BusinessGrowthPromo />
         <TrustLayer />
         <ProductSplit />
         <PainPoints />

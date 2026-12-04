@@ -62,6 +62,7 @@ export default async function CreatorDashboardPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline"><Link href="/creator/engagements">Creator Engagements</Link></Button>
           <Button asChild size="sm"><Link href="/creator/challenges">View Challenges</Link></Button>
           <Button asChild size="sm" variant="outline"><Link href="/creator/learn">Learn MartPoint</Link></Button>
           <Button asChild size="sm" variant="outline"><Link href="/creator/kit">Creator Kit</Link></Button>

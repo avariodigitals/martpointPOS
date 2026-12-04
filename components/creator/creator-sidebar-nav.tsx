@@ -47,7 +47,7 @@ const navItems: NavItem[] = [
 ]
 
 // Primary destinations shown in the mobile bottom quick menu (order follows navItems).
-const QUICK_HREFS = ["/creator", "/creator/challenges", "/creator/earnings", "/creator/learn"]
+const QUICK_HREFS = ["/creator", "/creator/challenges", "/creator/engagements", "/creator/earnings"]
 const QUICK_LABELS: Record<string, string> = {
   "/creator/earnings": "Earnings",
   "/creator/learn": "Learn",

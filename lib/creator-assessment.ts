@@ -133,8 +133,12 @@ export interface AssessmentResult {
   attemptNo: number
   maxAttempts: number
   attemptsLeft: number
+  correctCount: number
+  totalQuestions: number
   /** Question ids the creator got wrong — only when the assessment allows it. */
   incorrectQuestionIds: string[] | null
+  /** Explanations for missed questions; never includes the correct answer keys. */
+  incorrectQuestions: { id: string; question: string; feedback: string | null }[] | null
   error?: string
 }
 
@@ -146,14 +150,15 @@ export async function submitAssessment(
 ): Promise<AssessmentResult> {
   const fail = (error: string): AssessmentResult => ({
     score: 0, passed: false, attemptNo: 0, maxAttempts: 0, attemptsLeft: 0,
-    incorrectQuestionIds: null, error,
+    correctCount: 0, totalQuestions: 0, incorrectQuestionIds: null,
+    incorrectQuestions: null, error,
   })
   if (!isSupabaseConfigured()) return fail("Supabase not configured")
 
   const [{ data: questions }, { data: prior }] = await Promise.all([
     supabase
       .from("creator_assessment_questions")
-      .select("id, correct_keys, type")
+      .select("id, question, correct_keys, type, feedback")
       .eq("content_id", contentId),
     supabase
       .from("creator_assessment_attempts")
@@ -165,7 +170,7 @@ export async function submitAssessment(
 
   if (!questions || questions.length === 0) return fail("Assessment has no questions")
 
-  const passingScore = config.passingScore ?? 70
+  const passingScore = config.passingScore ?? 85
   const maxAttempts = config.maxAttempts ?? 3
   const attemptNo = (prior?.length || 0) + 1
   if (attemptNo > maxAttempts) return fail(`Maximum attempts (${maxAttempts}) reached`)
@@ -224,6 +229,15 @@ export async function submitAssessment(
     attemptNo,
     maxAttempts,
     attemptsLeft: Math.max(0, maxAttempts - attemptNo),
+    correctCount: questions.length - incorrect.length,
+    totalQuestions: questions.length,
     incorrectQuestionIds: config.showIncorrect === false ? null : incorrect,
+    incorrectQuestions: config.showIncorrect === false ? null : questions
+      .filter((q) => incorrect.includes(q.id as string))
+      .map((q) => ({
+        id: q.id as string,
+        question: q.question as string,
+        feedback: (q.feedback as string | null) ?? null,
+      })),
   }
 }

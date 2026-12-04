@@ -195,6 +195,7 @@ export default function AdminCreatorDetailPage() {
   const [toast, setToast] = useState("")
   const [activeTab, setActiveTab] = useState<"profile" | "calls" | "meetings">("profile")
   const [notif, setNotif] = useState({ title: "", body: "", sendEmail: false })
+  const [engagementReview, setEngagementReview] = useState({ legalContractingName: "", classification: "INDIVIDUAL", identityStatus: "NOT_REVIEWED", eligibilityStatus: "NOT_REVIEWED", reviewReason: "" })
 
   const load = useCallback(() => {
     return fetch(`/api/admin/creators/creators/${id}`)
@@ -237,6 +238,18 @@ export default function AdminCreatorDetailPage() {
         if (!cancelled) setLearning(normalizeLearning(d))
       })
       .catch(() => {})
+    fetch(`/api/admin/creators/creators/${id}/engagement-eligibility`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.profile) setEngagementReview((state) => ({
+          ...state,
+          legalContractingName: d.profile.legal_contracting_name || "",
+          classification: d.profile.creator_classification || "INDIVIDUAL",
+          identityStatus: d.profile.identity_verification_status || "NOT_REVIEWED",
+          eligibilityStatus: d.profile.engagement_eligibility_status || "NOT_REVIEWED",
+        }))
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -274,6 +287,20 @@ export default function AdminCreatorDetailPage() {
       const d = await res.json()
       setToast(res.ok ? `Creator ${status.toLowerCase().replace("_", " ")}` : d.error || "Failed")
       if (res.ok) await load()
+    } finally {
+      setBusy(false)
+      setTimeout(() => setToast(""), 5000)
+    }
+  }
+
+  async function saveEngagementReview() {
+    setBusy(true)
+    try {
+      const res = await fetch(`/api/admin/creators/creators/${id}/engagement-eligibility`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(engagementReview),
+      })
+      const data = await res.json()
+      setToast(res.ok ? "Engagement eligibility review saved" : data.error || "Could not save review")
     } finally {
       setBusy(false)
       setTimeout(() => setToast(""), 5000)
@@ -409,6 +436,19 @@ export default function AdminCreatorDetailPage() {
                       view original application →
                     </a>
                   </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle className="text-sm">Commercial engagement eligibility</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  <label className="block text-xs">Legal contracting name<input className={inputCls} maxLength={200} value={engagementReview.legalContractingName} onChange={(e) => setEngagementReview((s) => ({ ...s, legalContractingName: e.target.value }))} /></label>
+                  <label className="block text-xs">Classification<select className={inputCls} value={engagementReview.classification} onChange={(e) => setEngagementReview((s) => ({ ...s, classification: e.target.value }))}><option value="INDIVIDUAL">Individual</option><option value="AGENCY">Agency</option></select></label>
+                  <label className="block text-xs">Identity verification<select className={inputCls} value={engagementReview.identityStatus} onChange={(e) => setEngagementReview((s) => ({ ...s, identityStatus: e.target.value }))}><option value="NOT_REVIEWED">Not reviewed</option><option value="PENDING">Pending</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></label>
+                  <label className="block text-xs">Engagement eligibility<select className={inputCls} value={engagementReview.eligibilityStatus} onChange={(e) => setEngagementReview((s) => ({ ...s, eligibilityStatus: e.target.value }))}><option value="NOT_REVIEWED">Not reviewed</option><option value="ELIGIBLE">Eligible</option><option value="INELIGIBLE">Ineligible</option><option value="SUSPENDED">Suspended</option></select></label>
+                  <textarea className={inputCls} rows={2} minLength={5} maxLength={1000} placeholder="Review rationale (required)" value={engagementReview.reviewReason} onChange={(e) => setEngagementReview((s) => ({ ...s, reviewReason: e.target.value }))} />
+                  <Button size="sm" className="w-full" disabled={busy || !engagementReview.legalContractingName.trim() || engagementReview.reviewReason.trim().length < 5} onClick={() => void saveEngagementReview()}>Save eligibility review</Button>
+                  <p className="text-[11px] text-muted-foreground">Do not enter bank or government ID numbers here. Store verification evidence through the approved secure compliance process.</p>
                 </CardContent>
               </Card>
 

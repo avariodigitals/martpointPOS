@@ -283,19 +283,22 @@ export function buildMarketingHtml(
     tiktok: socialLinks.tiktok || "https://www.tiktok.com/@usemartpoint",
   }
   const socialMeta = [
-    ["facebook", "f", "Facebook", "#1877F2"],
-    ["instagram", "◎", "Instagram", "#C13584"],
-    ["twitter", "X", "X", "#111827"],
-    ["linkedin", "in", "LinkedIn", "#0A66C2"],
-    ["youtube", "▶", "YouTube", "#FF0000"],
-    ["tiktok", "♪", "TikTok", "#111827"],
+    ["facebook", "Facebook"],
+    ["instagram", "Instagram"],
+    ["twitter", "X"],
+    ["linkedin", "LinkedIn"],
+    ["youtube", "YouTube"],
+    ["tiktok", "TikTok"],
   ] as const
-  const socialRow = `<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 18px"><tr>${socialMeta.map(([key, mark, label, color]) => {
+  const socialRow = `<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 14px"><tr>${socialMeta.map(([key, label]) => {
     const href = socialProfiles[key]
-    return /^https?:\/\//i.test(href) ? `<td align="center" style="padding:0 5px"><a href="${escapeHtml(href)}" aria-label="${label}" title="${label}" style="display:inline-block;width:34px;height:34px;line-height:34px;border-radius:18px;background:${color};color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:${key === "linkedin" ? "12px" : "17px"};font-weight:700;text-align:center">${mark}</a></td>` : ""
+    return /^https?:\/\//i.test(href) ? `<td align="center" style="padding:0 6px"><a href="${escapeHtml(href)}" aria-label="${label}" title="${label}" style="display:inline-block;text-decoration:none"><img src="${base}/email-social/${key}.png" width="26" height="26" alt="${label}" style="display:block;width:26px;height:26px;border:0;outline:none;text-decoration:none" /></a></td>` : ""
   }).join("")}</tr></table>`
+  const contactRow = `<p style="margin:0 0 16px;line-height:1.8;color:#17345c"><a href="mailto:sales@martpoint.com.ng" style="color:#17345c;text-decoration:none">sales@martpoint.com.ng</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="tel:+2342017001229" style="color:#17345c;text-decoration:none">+2342017001229</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="https://wa.me/2348037978230" style="color:#17345c;text-decoration:none">WhatsApp</a></p>`
   const footer = `<div style="margin-top:24px;font-size:12px;color:#6b7280;font-family:Arial,Helvetica,sans-serif;text-align:center">
   ${socialRow}
+  ${contactRow}
+  <p style="margin:0 0 14px;line-height:1.6;color:#6b7280">Did this land in Promotions? <strong>Use the Labels icon on desktop or the three dots on mobile</strong> to move this email to Primary, so you never miss an update.</p>
   You are receiving this email because you subscribed to MartPoint updates or shared your details with our team.<br>
   <a href="${unsubUrl}" style="color:#6b7280;text-decoration:underline">Unsubscribe</a> from these emails &middot; MartPoint &middot; martpoint.com.ng
 </div>`

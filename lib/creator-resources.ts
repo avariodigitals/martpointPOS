@@ -6,6 +6,11 @@
  */
 
 import { supabase, isSupabaseConfigured } from "./supabase"
+
+/** Discovery-only creator guides that are not yet standard POS business profiles. */
+export const CREATOR_GUIDE_ONLY_INDUSTRIES = [
+  { slug: "travel-agencies", name: "Travel Agencies (Discovery)", category: "Travel & Tourism" },
+] as const
 import { trackCreatorEvent } from "./creator-analytics"
 import { createCreatorFileSignedUrl } from "./creator-storage"
 import type { ContentStatus, CreatorFaqCategory, ResourceCategory, ResourceType } from "./creator-constants"

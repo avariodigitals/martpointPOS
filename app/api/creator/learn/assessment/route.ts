@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     questions,
     attempts,
-    passingScore: content.assessmentConfig.passingScore ?? 70,
+    passingScore: content.assessmentConfig.passingScore ?? 85,
     maxAttempts,
     attemptsLeft: Math.max(0, maxAttempts - attempts.length),
   })

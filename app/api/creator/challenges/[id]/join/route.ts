@@ -8,8 +8,7 @@ export const dynamic = "force-dynamic"
 
 type Params = { params: Promise<{ id: string }> }
 
-/* Join requires explicit terms acceptance — the accepted rules_version is
- * stored on the participant row and survives later amendments. */
+/* Challenge entry requires explicit terms acceptance and a profile/video vetting request. */
 export async function POST(request: Request, { params }: Params) {
   const { session, creator, denied } = await authorizeCreator()
   if (denied) return denied
@@ -20,18 +19,25 @@ export async function POST(request: Request, { params }: Params) {
   }
 
   try {
-    const body = z.object({ acceptTerms: z.literal(true) }).parse(await request.json())
-    void body
-    const result = await joinChallenge(creator, challenge)
+    const body = z.object({
+      acceptTerms: z.literal(true),
+      sampleVideoUrl: z.string().trim().url().max(1000).refine((v) => v.startsWith("https://")),
+      profileUrl: z.string().trim().url().max(1000).refine((v) => v.startsWith("https://")),
+    }).parse(await request.json())
+    const result = await joinChallenge(creator, challenge, body)
     if (!result.ok) {
       return NextResponse.json({ error: result.error, reasons: result.reasons }, { status: 400 })
     }
     await recordAudit(auditContextFromCreatorSession(session, request), {
       action: AUDIT_ACTIONS.CREATOR_CHALLENGE_UPDATED,
       entityType: "creator_challenge", entityId: challenge.id,
-      metadata: { creatorJoined: true, rulesVersionAccepted: challenge.rules_version },
+      metadata: {
+        creatorEntryRequested: result.status === "PENDING_APPROVAL",
+        creatorJoined: result.status === "JOINED",
+        rulesVersionAccepted: challenge.rules_version,
+      },
     })
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, status: result.status })
   } catch {
     return NextResponse.json({ error: "You must accept the challenge terms to join." }, { status: 400 })
   }

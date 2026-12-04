@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { requireCreatorSession } from "@/lib/creator-auth"
-import { listGuides } from "@/lib/creator-resources"
+import { CREATOR_GUIDE_ONLY_INDUSTRIES, listGuides } from "@/lib/creator-resources"
 import { allIndustries } from "@/lib/industries"
 import { Card, CardContent } from "@/components/ui/card"
 import { Map as MapIcon, ArrowRight } from "lucide-react"
@@ -9,6 +9,10 @@ export const dynamic = "force-dynamic"
 
 const industryName = new Map(allIndustries.map((i) => [i.slug, i.name]))
 const industryCategory = new Map(allIndustries.map((i) => [i.slug, i.category]))
+for (const industry of CREATOR_GUIDE_ONLY_INDUSTRIES) {
+  industryName.set(industry.slug, industry.name)
+  industryCategory.set(industry.slug, industry.category)
+}
 
 export default async function CreatorGuidesPage() {
   await requireCreatorSession()

@@ -17,6 +17,7 @@ import crypto from "crypto"
 import { supabase, isSupabaseConfigured } from "./supabase"
 import { aiChat } from "./ai-chat"
 import { pushCreatorNotification, sendCreatorNotification } from "./creator-notifications"
+import { verifyCreatorVideo, verifyAndStoreCreatorSubmission } from "./creator-social-metrics"
 import type { CreatorRecord } from "./creators"
 
 export const CHALLENGE_STATUSES = [
@@ -113,12 +114,24 @@ export interface ParticipantRow {
   id: string
   challenge_id: string
   creator_id: string
-  status: "JOINED" | "WITHDRAWN" | "DISQUALIFIED"
+  status: "PENDING_APPROVAL" | "JOINED" | "REJECTED" | "WITHDRAWN" | "DISQUALIFIED"
   points: number
   joined_at: string
+  requested_at: string
   rules_version_accepted: number
   terms_accepted_at: string
   acknowledged_rules_version: number | null
+  sample_video_url: string | null
+  submitted_profile_url: string | null
+  verified_handle: string | null
+  ownership_match: boolean
+  vetting_notes: string | null
+  vetting_provider: string | null
+  sample_video_verified_at: string | null
+  reviewed_by: string | null
+  reviewed_by_name: string | null
+  reviewed_at: string | null
+  review_feedback: string | null
 }
 
 export interface SubmissionRow {
@@ -141,6 +154,13 @@ export interface SubmissionRow {
   quarantined: boolean
   quarantine_reason: string | null
   submitted_at: string
+  verification_status: "PENDING" | "VERIFIED" | "LIVE_UNVERIFIED" | "NOT_FOUND" | "MISMATCH" | "ERROR"
+  verified_handle: string | null
+  ownership_match: boolean
+  verification_notes: string | null
+  verification_provider: string | null
+  verified_at: string | null
+  verified_published_at: string | null
 }
 
 export interface MetricSnapshot {
@@ -297,9 +317,11 @@ export async function checkEligibility(
 export async function joinChallenge(
   creator: CreatorRecord,
   challenge: ChallengeRow,
-): Promise<{ ok: boolean; error?: string; reasons?: string[] }> {
+  input: { sampleVideoUrl: string; profileUrl: string },
+): Promise<{ ok: boolean; status?: string; error?: string; reasons?: string[] }> {
   const existing = await getParticipant(challenge.id, creator.id)
-  if (existing?.status === "JOINED") return { ok: true } // idempotent
+  if (existing?.status === "JOINED") return { ok: true, status: "JOINED" } // idempotent
+  if (existing?.status === "PENDING_APPROVAL") return { ok: true, status: "PENDING_APPROVAL" }
   if (existing?.status === "DISQUALIFIED") {
     return { ok: false, error: "You are not eligible for this challenge." }
   }
@@ -309,14 +331,42 @@ export async function joinChallenge(
     return { ok: false, error: "Not eligible", reasons: eligibility.reasons }
   }
 
+  const { data: profileRow } = await supabase.from("creator_social_profiles")
+    .select("platform, profile_url")
+    .eq("creator_id", creator.id).eq("profile_url", input.profileUrl.trim()).maybeSingle()
+  const profile = profileRow as unknown as { platform: string; profile_url: string } | null
+  if (!profile || (challenge.eligible_platforms.length > 0 && !challenge.eligible_platforms.includes(profile.platform))) {
+    return { ok: false, error: "Choose a registered social profile on a platform eligible for this challenge." }
+  }
+  if (!isValidContentUrl(input.sampleVideoUrl) || input.sampleVideoUrl.length > 1000) {
+    return { ok: false, error: "Provide a public sample video URL." }
+  }
+
+  const verification = await verifyCreatorVideo(input.sampleVideoUrl.trim(), profile.profile_url, profile.platform, creator.id)
+  if (verification.status === "ERROR" && verification.provider === "URL validation") {
+    return { ok: false, error: verification.notes }
+  }
+
   const row = {
     challenge_id: challenge.id,
     creator_id: creator.id,
-    status: "JOINED",
+    status: "PENDING_APPROVAL",
     rules_version_accepted: challenge.rules_version,
     terms_accepted_at: new Date().toISOString(),
     joined_at: new Date().toISOString(),
+    requested_at: new Date().toISOString(),
     withdrawn_at: null,
+    sample_video_url: input.sampleVideoUrl.trim(),
+    submitted_profile_url: profile.profile_url,
+    verified_handle: verification.verifiedHandle,
+    ownership_match: verification.ownershipMatch,
+    vetting_notes: verification.notes,
+    vetting_provider: verification.provider,
+    sample_video_verified_at: new Date().toISOString(),
+    reviewed_by: null,
+    reviewed_by_name: null,
+    reviewed_at: null,
+    review_feedback: null,
   }
   const { error } = existing
     ? await supabase.from("creator_challenge_participants").update(row).eq("id", existing.id)
@@ -326,11 +376,13 @@ export async function joinChallenge(
   void pushCreatorNotification({
     creatorId: creator.id,
     type: "CHALLENGE",
-    title: `You joined "${challenge.name}"`,
-    body: "Check the challenge brief and resources, then submit your content before the deadline.",
+    title: `Challenge request received: "${challenge.name}"`,
+    body: verification.ownershipMatch
+      ? "Your profile and sample video were verified and sent to the MartPoint team for review. You can submit challenge content after approval."
+      : "Your profile and sample video were sent to the MartPoint team for review. You can submit challenge content after approval.",
     link: `/creator/challenges/${challenge.id}`,
   })
-  return { ok: true }
+  return { ok: true, status: "PENDING_APPROVAL" }
 }
 
 /** Acknowledge an amended rules version (post-activation material change). */
@@ -460,6 +512,12 @@ export async function createSubmission(
       .eq("creator_id", creator.id)
       .neq("status", "DISQUALIFIED")
     if ((count ?? 0) >= challenge.max_submissions) {
+      await raiseFlag({
+        creatorId: creator.id, challengeId: challenge.id,
+        type: "DUPLICATE_SUBMISSION", severity: "LOW",
+        description: `A submission was refused because the configured limit of ${challenge.max_submissions} posts was reached.`,
+        evidence: { attemptedUrl: input.contentUrl },
+      })
       return { ok: false, error: `This challenge allows a maximum of ${challenge.max_submissions} submission${challenge.max_submissions === 1 ? "" : "s"} per creator.` }
     }
   }
@@ -503,6 +561,27 @@ export async function createSubmission(
 
   const submission = data as SubmissionRow
   await runSubmissionChecks(submission, challenge, creator)
+  const { data: socialProfile } = await supabase.from("creator_social_profiles")
+    .select("profile_url").eq("creator_id", creator.id).eq("platform", input.platform).limit(1).maybeSingle()
+  if (socialProfile?.profile_url) {
+    try {
+      const verification = await verifyAndStoreCreatorSubmission({
+        submissionId: submission.id, creatorId: creator.id, platform: input.platform,
+        contentUrl: submission.content_url, profileUrl: String(socialProfile.profile_url),
+        challengeStartDate: challenge.start_date,
+      })
+      if (!verification.ownershipMatch && verification.status === "MISMATCH") {
+        await raiseFlag({
+          submissionId: submission.id, creatorId: creator.id, challengeId: challenge.id,
+          type: "EVIDENCE_MISMATCH", severity: "MEDIUM",
+          description: "Automated platform verification could not match the submitted post to the creator's registered profile.",
+          evidence: { url: submission.content_url, verifiedHandle: verification.verifiedHandle, provider: verification.provider },
+        })
+      }
+    } catch (verificationError) {
+      console.error("[challenge submission verification]", verificationError)
+    }
+  }
 
   void pushCreatorNotification({
     creatorId: creator.id,
@@ -567,25 +646,6 @@ async function runSubmissionChecks(
       severity: "MEDIUM",
       description: `Submitted on ${submission.platform} but creator has no registered ${submission.platform} profile.`,
       evidence: { url: submission.content_url },
-    })
-  }
-
-  // Referral spike check will run on metric snapshots; flag obvious fast repeats
-  // of the same challenge+creator (possible duplicate-submission attempts).
-  const { count } = await supabase
-    .from("creator_submissions")
-    .select("id", { count: "exact", head: true })
-    .eq("challenge_id", challenge.id)
-    .eq("creator_id", creator.id)
-    .eq("status", "SUBMITTED")
-  if ((count ?? 0) > 1) {
-    flags.push({
-      submissionId: submission.id,
-      creatorId: creator.id,
-      challengeId: challenge.id,
-      type: "DUPLICATE_SUBMISSION",
-      severity: "LOW",
-      description: `Creator has ${count} pending submissions for this challenge.`,
     })
   }
 

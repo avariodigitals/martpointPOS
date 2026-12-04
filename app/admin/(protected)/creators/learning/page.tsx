@@ -47,7 +47,7 @@ const emptyForm = {
   title: "", slug: "", type: "ARTICLE", category: "MARTPOINT_101",
   status: "DRAFT", description: "", body: "", videoUrl: "", externalUrl: "",
   durationSeconds: "", required: false, isOnboardingStep: false,
-  onboardingOrder: "", sortOrder: "0", passScore: "70", maxAttempts: "3",
+  onboardingOrder: "", sortOrder: "0", passScore: "85", maxAttempts: "3",
   businessType: "",
 }
 
@@ -92,7 +92,7 @@ export default function AdminLearningPage() {
       durationSeconds: it.durationSeconds ? String(it.durationSeconds) : "",
       required: it.required, isOnboardingStep: it.isOnboardingStep,
       onboardingOrder: it.onboardingOrder ? String(it.onboardingOrder) : "",
-      sortOrder: String(it.sortOrder), passScore: String(it.assessmentConfig?.passingScore ?? 70),
+      sortOrder: String(it.sortOrder), passScore: String(it.assessmentConfig?.passingScore ?? 85),
       maxAttempts: String(it.assessmentConfig?.maxAttempts ?? 3),
       businessType: (it.businessTypes || []).join(", "),
     })
@@ -117,7 +117,7 @@ export default function AdminLearningPage() {
       onboardingOrder: form.onboardingOrder ? Number(form.onboardingOrder) : null,
       sortOrder: Number(form.sortOrder) || 0,
       assessmentConfig: {
-        passingScore: Number(form.passScore) || 70,
+        passingScore: Number(form.passScore) || 85,
         maxAttempts: Number(form.maxAttempts) || 3,
         showIncorrect: true,
       },
@@ -200,6 +200,7 @@ export default function AdminLearningPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Learning Centre</h2>
           <p className="text-muted-foreground">Manage Creator Academy content — lessons, videos, guides, links, assessments.</p>
+          <p className="text-xs text-muted-foreground mt-1">Creator onboarding assessments live here: filter Type → Assessment, use Edit for pass settings, and Manage questions to edit the question bank. This is separate from the AI application review.</p>
         </div>
         <Button onClick={openNew}><Plus className="w-4 h-4 mr-1" /> New content</Button>
       </div>
@@ -248,7 +249,7 @@ export default function AdminLearningPage() {
                       <p className="font-medium">{it.title}</p>
                       <p className="text-xs text-muted-foreground font-mono">{it.slug}</p>
                     </td>
-                    <td className="p-3 text-xs">{it.type}{it.type === "ASSESSMENT" ? ` · ${it.questionCount}q` : ""}</td>
+                    <td className="p-3 text-xs">{it.type}{it.type === "ASSESSMENT" ? ` · ${it.questionCount} questions · ${it.assessmentConfig?.passingScore ?? 85}% pass` : ""}</td>
                     <td className="p-3 text-xs">{enumLabel(it.category)}</td>
                     <td className="p-3 text-xs space-x-1">
                       {it.required && <span className="rounded-full bg-red-100 text-red-700 px-2 py-0.5">Required</span>}
@@ -268,8 +269,8 @@ export default function AdminLearningPage() {
                         <Button size="sm" variant="outline" onClick={() => setViewing(it)} title="View content"><Eye className="w-3.5 h-3.5 mr-1" /> View</Button>
                         <Button size="sm" variant="outline" onClick={() => openEdit(it)} title="Edit content"><Pencil className="w-3.5 h-3.5 mr-1" /> Edit</Button>
                         {it.type === "ASSESSMENT" && (
-                          <Button size="sm" variant="outline" onClick={() => openQuestions(it.id)} title="Edit questions">
-                            <ListChecks className="w-3.5 h-3.5" />
+                          <Button size="sm" variant="outline" onClick={() => openQuestions(it.id)} title="Manage assessment questions">
+                            <ListChecks className="w-3.5 h-3.5 mr-1" /> Manage questions
                           </Button>
                         )}
                       </div>
@@ -404,8 +405,9 @@ export default function AdminLearningPage() {
                     }}>+ Option</Button>
                   </div>
                 )}
-                <input className={field} value={q.feedback || ""} placeholder="Feedback shown when wrong (optional)"
+                <label className="block space-y-1"><span className="text-xs text-muted-foreground">Explanation shown if the creator misses this question</span><input className={field} value={q.feedback || ""} placeholder="Explain the principle to review; do not just repeat the correct option"
                   onChange={(e) => setQuestions(questions.map((x, i) => i === qi ? { ...x, feedback: e.target.value } : x))} />
+                </label>
               </div>
             ))}
             <div className="flex gap-2">

@@ -22,10 +22,19 @@ interface Detail {
   briefVersion: number | null
   resources: { id: string; required: boolean; resource: { id: string; name: string; category: string } | null }[]
   ruleVersions: { id: string; version: number; reason: string | null; is_material: boolean; created_by_name: string | null; effective_at: string }[]
-  participants: { id: string; creatorId: string; creatorName: string; creatorCode: string; state: string | null; status: string; joinedAt: string; rulesVersionAccepted: number; acknowledgedVersion: number | null }[]
+  participants: {
+    id: string; creatorId: string; creatorName: string; creatorCode: string; state: string | null
+    status: string; joinedAt: string; requestedAt: string; rulesVersionAccepted: number
+    acknowledgedVersion: number | null; sampleVideoUrl: string | null; submittedProfileUrl: string | null
+    verifiedHandle: string | null; ownershipMatch: boolean; vettingNotes: string | null
+    vettingProvider: string | null; sampleVideoVerifiedAt: string | null; reviewedAt: string | null
+    reviewFeedback: string | null
+  }[]
   submissions: {
     id: string; creatorId: string; creatorName: string; creatorCode: string
     platform: string; contentUrl: string; trackingToken: string; status: string
+    verificationStatus: string; verifiedHandle: string | null; ownershipMatch: boolean
+    verificationNotes: string | null; verificationProvider: string | null; verifiedAt: string | null
     quarantined: boolean; publishedAt: string | null; submittedAt: string
     reviewFeedback: string | null
     metrics: { source: string; verified: boolean; capturedAt: string; views: number | null; likes: number | null; comments: number | null; shares: number | null; engagementRate: number | null } | null
@@ -176,7 +185,7 @@ export default function AdminChallengeDetailPage() {
       {tab === "overview" && <OverviewTab detail={detail} act={act} busy={busy} reload={load} setMsg={setMsg} />}
       {tab === "brief" && <BriefTab detail={detail} id={id} reload={load} setMsg={setMsg} />}
       {tab === "awards" && <AwardsTab detail={detail} id={id} reload={load} setMsg={setMsg} />}
-      {tab === "participants" && <ParticipantsTab detail={detail} />}
+      {tab === "participants" && <ParticipantsTab detail={detail} id={id} reload={load} />}
       {tab === "submissions" && <SubmissionsTab detail={detail} reload={load} />}
       {tab === "judging" && <JudgingTab detail={detail} id={id} />}
       {tab === "winners" && <WinnersTab detail={detail} id={id} reload={load} />}
@@ -510,28 +519,53 @@ function AwardsTab({ detail, id, reload, setMsg }: { detail: Detail; id: string;
 }
 
 /* ═══ Participants ═══ */
-function ParticipantsTab({ detail }: { detail: Detail }) {
+function ParticipantsTab({ detail, id, reload }: { detail: Detail; id: string; reload: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const review = async (participantId: string, decision: "APPROVE" | "REJECT") => {
+    const feedback = decision === "REJECT" ? (prompt("Reason or guidance for the creator:") || "") : (prompt("Optional note for the creator:") || "")
+    if (decision === "REJECT" && !feedback.trim()) return
+    setBusy(participantId)
+    try {
+      const response = await fetch(`/api/admin/creators/challenges/${id}/participants/${participantId}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, feedback: feedback || null }),
+      })
+      const result = await response.json()
+      if (!response.ok) alert(result.error || "Could not save the entry decision")
+      else reload()
+    } finally { setBusy(null) }
+  }
+
   return (
     <Card>
       <CardContent className="p-0">
         <table className="w-full text-sm">
           <thead><tr className="border-b text-left text-muted-foreground">
-            <th className="p-4 font-medium">Creator</th><th className="p-4 font-medium">State</th>
-            <th className="p-4 font-medium">Status</th><th className="p-4 font-medium">Rules v.</th>
-            <th className="p-4 font-medium">Joined</th>
+            <th className="p-4 font-medium">Creator &amp; vetting evidence</th><th className="p-4 font-medium">State</th>
+            <th className="p-4 font-medium">Status</th><th className="p-4 font-medium">Date</th><th className="p-4 font-medium">Review</th>
           </tr></thead>
           <tbody>
-            {detail.participants.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No participants yet.</td></tr>}
+            {detail.participants.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-muted-foreground">No entry requests yet.</td></tr>}
             {detail.participants.map((p) => (
               <tr key={p.id} className="border-b last:border-0">
                 <td className="p-4">
                   <Link className="font-medium text-retail hover:underline" href={`/admin/creators/creators/${p.creatorId}`}>{p.creatorName}</Link>
                   <span className="block text-xs text-muted-foreground font-mono">{p.creatorCode}</span>
+                  <div className="mt-2 space-y-1 text-xs">
+                    {p.submittedProfileUrl && <a className="block text-retail hover:underline break-all" href={p.submittedProfileUrl} target="_blank" rel="noopener noreferrer">Open submitted profile ↗</a>}
+                    {p.sampleVideoUrl && <a className="block text-retail hover:underline break-all" href={p.sampleVideoUrl} target="_blank" rel="noopener noreferrer">Open sample video ↗</a>}
+                    <p className={p.ownershipMatch ? "text-green-700" : "text-amber-700"}>{p.ownershipMatch ? `Author matched${p.verifiedHandle ? ` (@${p.verifiedHandle})` : ""}` : "Author not automatically verified"}{p.vettingProvider ? ` · ${p.vettingProvider}` : ""}</p>
+                    {p.vettingNotes && <p className="max-w-xl whitespace-pre-wrap text-muted-foreground">{p.vettingNotes}</p>}
+                    {p.reviewFeedback && <p className="max-w-xl whitespace-pre-wrap text-muted-foreground">Review note: {p.reviewFeedback}</p>}
+                  </div>
                 </td>
                 <td className="p-4 text-xs">{p.state ?? "—"}</td>
-                <td className="p-4"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${p.status === "JOINED" ? "bg-green-100 text-green-700" : p.status === "DISQUALIFIED" ? "bg-red-100 text-red-700" : "bg-muted"}`}>{enumLabel(p.status)}</span></td>
-                <td className="p-4 text-xs">v{p.rulesVersionAccepted}{p.acknowledgedVersion ? ` · ack v${p.acknowledgedVersion}` : ""}</td>
-                <td className="p-4 text-xs text-muted-foreground">{new Date(p.joinedAt).toLocaleString("en-GB")}</td>
+                <td className="p-4"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${p.status === "JOINED" ? "bg-green-100 text-green-700" : p.status === "PENDING_APPROVAL" ? "bg-amber-100 text-amber-800" : p.status === "REJECTED" || p.status === "DISQUALIFIED" ? "bg-red-100 text-red-700" : "bg-muted"}`}>{enumLabel(p.status)}</span></td>
+                <td className="p-4 text-xs text-muted-foreground">{new Date(p.requestedAt || p.joinedAt).toLocaleString("en-GB")}{p.status === "JOINED" && <span className="block">Rules v{p.rulesVersionAccepted}</span>}</td>
+                <td className="p-4">
+                  {p.status === "PENDING_APPROVAL" ? <div className="flex gap-2"><Button size="sm" disabled={busy === p.id} onClick={() => review(p.id, "APPROVE")}>Approve</Button><Button size="sm" variant="outline" disabled={busy === p.id} onClick={() => review(p.id, "REJECT")}>Decline</Button></div> : <span className="text-xs text-muted-foreground">{p.reviewedAt ? `Reviewed ${new Date(p.reviewedAt).toLocaleDateString("en-GB")}` : "—"}</span>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -601,12 +635,20 @@ function SubmissionsTab({ detail, reload }: { detail: Detail; reload: () => void
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${SUB_STATUS_CLASS[s.status] ?? "bg-muted"}`}>{enumLabel(s.status)}</span>
               </div>
             </div>
-            {(s.metrics || s.referrals.clicks > 0) && (
-              <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-                {s.metrics && <span>{Number(s.metrics.views ?? 0).toLocaleString()} views · {Number(s.metrics.likes ?? 0)} likes ({s.metrics.source}{s.metrics.verified ? " · verified" : " · unverified"})</span>}
-                <span>{s.referrals.clicks} clicks · {s.referrals.leads} leads · {s.referrals.demos} demos · {s.referrals.customers} conversions</span>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-md border p-3 text-xs">
+                <p className="font-semibold">Social post check &amp; metrics</p>
+                <p className={s.ownershipMatch ? "text-green-700 mt-1" : "text-amber-700 mt-1"}>{enumLabel(s.verificationStatus || "PENDING")}{s.verifiedHandle ? ` · @${s.verifiedHandle}` : ""}{s.verificationProvider ? ` · ${s.verificationProvider}` : ""}</p>
+                {s.metrics && <p className="mt-1 text-muted-foreground">{Number(s.metrics.views ?? 0).toLocaleString()} views · {Number(s.metrics.likes ?? 0)} likes · {Number(s.metrics.comments ?? 0)} comments · {Number(s.metrics.shares ?? 0)} shares ({s.metrics.source}{s.metrics.verified ? " · verified" : " · unverified"})</p>}
+                {s.verificationNotes && <p className="mt-1 text-muted-foreground">{s.verificationNotes}</p>}
+                {s.verifiedAt && <p className="mt-1 text-muted-foreground">Checked {new Date(s.verifiedAt).toLocaleString("en-GB")}</p>}
               </div>
-            )}
+              <div className="rounded-md border p-3 text-xs">
+                <p className="font-semibold">MartPoint referral outcomes</p>
+                <p className="mt-1 text-muted-foreground">{s.referrals.clicks} website visits · {s.referrals.leads} leads · {s.referrals.demos} demos · {s.referrals.customers} converted customers</p>
+                <p className="mt-1 text-muted-foreground">Tracked separately through this post&apos;s ref + s link.</p>
+              </div>
+            </div>
             {s.reviewFeedback && <p className="text-xs bg-muted rounded px-2 py-1">Feedback: {s.reviewFeedback}</p>}
             <div className="grid gap-2 md:grid-cols-2">
               <input className={field} placeholder="Creator-visible feedback" value={feedback[s.id]?.review ?? ""} onChange={(e) => setF(s.id, "review", e.target.value)} />

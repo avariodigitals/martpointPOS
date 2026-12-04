@@ -25,7 +25,10 @@ interface Result {
   score: number
   passed: boolean
   attemptsLeft: number
+  correctCount: number
+  totalQuestions: number
   incorrectQuestionIds: string[] | null
+  incorrectQuestions: { id: string; question: string; feedback: string | null }[] | null
 }
 
 const TRUE_FALSE_OPTIONS = [
@@ -106,11 +109,23 @@ export function AssessmentForm({ contentId }: { contentId: string }) {
             <XCircle className="h-12 w-12 text-amber-500 mx-auto" />
           )}
           <p className="text-2xl font-bold">{result.score}%</p>
+          <p className="text-xs text-muted-foreground">{result.correctCount} of {result.totalQuestions} answers correct</p>
           <p className="text-sm text-muted-foreground">
             {result.passed
-              ? "You passed — nice work."
+              ? "You passed. Your onboarding record has been updated."
               : `Passing score is ${data.passingScore}%. ${result.attemptsLeft} attempt${result.attemptsLeft === 1 ? "" : "s"} left.`}
           </p>
+          {!result.passed && (result.incorrectQuestions?.length ?? 0) > 0 && (
+            <div className="mt-5 space-y-3 text-left">
+              <p className="text-sm font-semibold">Review these topics before your next attempt</p>
+              {result.incorrectQuestions!.map((item) => (
+                <div key={item.id} className="rounded-md border bg-muted/30 p-3">
+                  <p className="text-sm font-medium">{item.question}</p>
+                  {item.feedback && <p className="mt-1 text-sm text-muted-foreground">{item.feedback}</p>}
+                </div>
+              ))}
+            </div>
+          )}
           {!result.passed && result.attemptsLeft > 0 && (
             <Button variant="outline" onClick={() => { setResult(null); setAnswers({}) }}>
               Try again
@@ -134,6 +149,11 @@ export function AssessmentForm({ contentId }: { contentId: string }) {
         </Card>
       ) : (
         <>
+          <div className="rounded-md border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">{data.questions.length} scenario questions</span>
+            {" · "}pass mark {data.passingScore}%{" · "}{data.maxAttempts} attempts
+            <span className="block mt-1">Choose every safe action when a question says “select all”. Correct answers stay private; missed topics receive explanations after submission.</span>
+          </div>
           {data.questions.map((q, i) => {
             const options = q.type === "TRUE_FALSE" ? TRUE_FALSE_OPTIONS : q.options
             return (

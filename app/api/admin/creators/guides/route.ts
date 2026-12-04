@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { authorizeAdmin } from "@/lib/admin-auth"
-import { listGuides, saveGuide } from "@/lib/creator-resources"
+import { CREATOR_GUIDE_ONLY_INDUSTRIES, listGuides, saveGuide } from "@/lib/creator-resources"
 import { allIndustries } from "@/lib/industries"
 import { recordAudit, AUDIT_ACTIONS, auditContextFromSession } from "@/lib/audit"
 import { CONTENT_STATUSES } from "@/lib/creator-constants"
 
 export const dynamic = "force-dynamic"
 
-const industrySlugs = new Set(allIndustries.map((i) => i.slug))
+const guideIndustries = [...allIndustries, ...CREATOR_GUIDE_ONLY_INDUSTRIES]
+const industrySlugs = new Set(guideIndustries.map((i) => i.slug))
 
 const guideSchema = z.object({
   industrySlug: z.string(),
@@ -34,7 +35,7 @@ export async function GET() {
   return NextResponse.json({
     items,
     // All supported business types for the picker — from the canonical registry.
-    industries: allIndustries.map((i) => ({ slug: i.slug, name: i.name, category: i.category })),
+    industries: guideIndustries.map((i) => ({ slug: i.slug, name: i.name, category: i.category })),
   })
 }
 

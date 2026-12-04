@@ -30,6 +30,7 @@ export default async function CreatorPortalLayout({
           quickLinks={[
             { href: "/creator", label: "Overview" },
             { href: "/creator/challenges", label: "Challenges" },
+            { href: "/creator/engagements", label: "Engagements" },
             { href: "/creator/earnings", label: "Earnings" },
             { href: "/creator/notifications", label: "Notifications" },
           ]}

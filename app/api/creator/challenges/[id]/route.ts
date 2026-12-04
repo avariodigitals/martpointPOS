@@ -22,17 +22,19 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Not found" }, { status: 404 })
   }
 
-  const [awards, brief, resources, participant] = await Promise.all([
+  const [awards, brief, resources, participant, socialProfiles] = await Promise.all([
     listAwards(challenge.id),
     getCurrentBrief(challenge.id),
     listChallengeResources(challenge.id),
     getParticipant(challenge.id, creator.id),
+    supabase.from("creator_social_profiles").select("id, platform, profile_url, username, followers")
+      .eq("creator_id", creator.id).order("is_primary", { ascending: false }),
   ])
   const eligibility = await checkEligibility(creator, challenge, participant)
 
   const { data: mySubs } = await supabase
     .from("creator_submissions")
-    .select("id, platform, content_url, tracking_token, status, caption, published_at, submitted_at, review_feedback")
+    .select("id, platform, content_url, tracking_token, status, caption, published_at, submitted_at, review_feedback, verification_status, verified_handle, ownership_match, verification_notes, verification_provider, verified_at")
     .eq("challenge_id", challenge.id)
     .eq("creator_id", creator.id)
     .order("submitted_at", { ascending: false })
@@ -46,6 +48,12 @@ export async function GET(_req: Request, { params }: Params) {
       contentUrl: s.content_url,
       trackingToken: s.tracking_token,
       status: s.status,
+      verificationStatus: s.verification_status,
+      verifiedHandle: s.verified_handle,
+      ownershipMatch: s.ownership_match,
+      verificationNotes: s.verification_notes,
+      verificationProvider: s.verification_provider,
+      verifiedAt: s.verified_at,
       caption: s.caption,
       publishedAt: s.published_at,
       submittedAt: s.submitted_at,
@@ -132,7 +140,17 @@ export async function GET(_req: Request, { params }: Params) {
       status: participant.status, joinedAt: participant.joined_at,
       rulesVersionAccepted: participant.rules_version_accepted,
       acknowledgedVersion: participant.acknowledged_rules_version,
+      sampleVideoUrl: participant.sample_video_url,
+      submittedProfileUrl: participant.submitted_profile_url,
+      ownershipMatch: participant.ownership_match,
+      verifiedHandle: participant.verified_handle,
+      vettingNotes: participant.vetting_notes,
+      reviewFeedback: participant.review_feedback,
     } : null,
+    socialProfiles: (socialProfiles.data ?? []).map((profile) => ({
+      id: profile.id, platform: profile.platform, profileUrl: profile.profile_url,
+      username: profile.username, followers: profile.followers,
+    })),
     needsAcknowledgement,
     eligibility,
     mySubmissions,

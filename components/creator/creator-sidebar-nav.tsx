@@ -16,6 +16,7 @@ import {
   LifeBuoy,
   Bell,
   User,
+  Handshake,
   type LucideIcon,
 } from "lucide-react"
 import { PortalMobileNav } from "@/components/shared/portal-mobile-nav"
@@ -30,6 +31,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { href: "/creator", label: "Overview", icon: LayoutDashboard },
   { href: "/creator/challenges", label: "Challenges", icon: Trophy },
+  { href: "/creator/engagements", label: "Engagements", icon: Handshake },
   { href: "/creator/content", label: "My Content", icon: FileVideo },
   { href: "/creator/performance", label: "Performance", icon: BarChart3 },
   { href: "/creator/referrals", label: "Referrals", icon: Link2 },

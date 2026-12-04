@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { isSupabaseConfigured } from "@/lib/supabase"
-import { syncTikTokMetrics } from "@/lib/creator-social-metrics"
+import { syncCreatorSubmissionMetrics } from "@/lib/creator-social-metrics"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   if (!isSupabaseConfigured()) return NextResponse.json({ ok: true, skipped: "Supabase is not configured" })
   try {
-    const result = await syncTikTokMetrics()
+    const result = await syncCreatorSubmissionMetrics()
     return NextResponse.json({ ok: true, ...result })
   } catch (error) {
     console.error("[creator-social-metrics] sync failed", error)

@@ -27,6 +27,6 @@ CREATE INDEX IF NOT EXISTS partner_agreement_drafts_status_idx
 
 ALTER TABLE partner_agreement_drafts ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "sr_partner_agreement_drafts_all" ON partner_agreement_drafts;
-CREATE POLICY "sr_partner_agreement_drafts_all"
+CREATE POLICY "sr_partner_agreement_dusurafts_all"
   ON partner_agreement_drafts FOR ALL TO service_role
   USING (true) WITH CHECK (true);

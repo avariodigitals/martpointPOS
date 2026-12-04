@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { authorizeAdmin } from "@/lib/admin-auth"
-import { saveGuide, deleteGuide } from "@/lib/creator-resources"
+import { CREATOR_GUIDE_ONLY_INDUSTRIES, saveGuide, deleteGuide } from "@/lib/creator-resources"
 import { allIndustries } from "@/lib/industries"
 import { recordAudit, AUDIT_ACTIONS, auditContextFromSession } from "@/lib/audit"
 import { CONTENT_STATUSES } from "@/lib/creator-constants"
 
 export const dynamic = "force-dynamic"
 
-const industrySlugs = new Set(allIndustries.map((i) => i.slug))
+const industrySlugs = new Set([
+  ...allIndustries.map((i) => i.slug),
+  ...CREATOR_GUIDE_ONLY_INDUSTRIES.map((i) => i.slug),
+])
 type Params = { params: Promise<{ id: string }> }
 
 const guideSchema = z.object({

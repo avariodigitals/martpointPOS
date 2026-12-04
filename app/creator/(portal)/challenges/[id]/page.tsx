@@ -27,12 +27,19 @@ interface Detail {
   awards: { id: string; type: string; title: string; description: string | null; winnersCount: number; cashNaira: number | null; nonCashReward: string | null; judgingCriteria: string | null; expectation: { label: string; detail: string } }[]
   brief: Record<string, unknown> | null
   resources: { linkId: string; required: boolean; resource: { id: string; name: string; description: string | null; category: string } | null }[]
-  participant: { status: string; joinedAt: string; rulesVersionAccepted: number; acknowledgedVersion: number | null } | null
+  participant: {
+    status: string; joinedAt: string; rulesVersionAccepted: number; acknowledgedVersion: number | null
+    sampleVideoUrl: string | null; submittedProfileUrl: string | null; ownershipMatch: boolean
+    verifiedHandle: string | null; vettingNotes: string | null; reviewFeedback: string | null
+  } | null
+  socialProfiles: { id: string; platform: string; profileUrl: string; username: string | null; followers: number | null }[]
   needsAcknowledgement: boolean
   eligibility: { eligible: boolean; reasons: string[] }
   mySubmissions: {
     id: string; platform: string; contentUrl: string; trackingToken: string
     status: string; caption: string | null; publishedAt: string | null
+    verificationStatus: string; verifiedHandle: string | null; ownershipMatch: boolean
+    verificationNotes: string | null; verificationProvider: string | null; verifiedAt: string | null
     submittedAt: string; reviewFeedback: string | null
     metrics: { verified: boolean; views: number | null; likes: number | null; comments: number | null; shares: number | null; engagementRate: number | null } | null
     referrals: { clicks: number; leads: number; demos: number; signups: number; customers: number }
@@ -55,6 +62,8 @@ export default function CreatorChallengeDetailPage() {
   const [d, setD] = useState<Detail | null>(null)
   const [loading, setLoading] = useState(true)
   const [acceptTerms, setAcceptTerms] = useState(false)
+  const [profileUrl, setProfileUrl] = useState("")
+  const [sampleVideoUrl, setSampleVideoUrl] = useState("")
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null)
@@ -82,7 +91,9 @@ export default function CreatorChallengeDetailPage() {
       if (!res.ok) {
         setMsg({ kind: "err", text: data.reasons?.[0] ?? data.error ?? "Failed" })
       } else {
-        setMsg({ kind: "ok", text: method === "POST" ? "You're in! Check the brief and start creating." : "Done." })
+        setMsg({ kind: "ok", text: method === "POST"
+          ? data.status === "PENDING_APPROVAL" ? "Request sent. The team will review your profile and sample video before you can submit challenge content." : "You are already approved for this challenge."
+          : "Done." })
         load()
       }
     } finally { setBusy(false); inFlight.current = false }
@@ -102,7 +113,14 @@ export default function CreatorChallengeDetailPage() {
 
   const c = d.challenge
   const joined = d.participant?.status === "JOINED"
+  const pendingApproval = d.participant?.status === "PENDING_APPROVAL"
   const canSubmit = joined && c.status === "ACTIVE"
+  const eligibleProfiles = d.socialProfiles.filter((profile) =>
+    c.eligiblePlatforms.length === 0 || c.eligiblePlatforms.includes(profile.platform)
+  )
+  const selectedProfileUrl = eligibleProfiles.some((profile) => profile.profileUrl === profileUrl)
+    ? profileUrl
+    : eligibleProfiles[0]?.profileUrl ?? ""
 
   const arr = (k: string): string[] => ((d.brief?.[k] as string[] | undefined) ?? [])
   const timelineDate = (value: string | null) => value
@@ -155,12 +173,41 @@ export default function CreatorChallengeDetailPage() {
       </Card>
 
       {/* Join card */}
-      {!joined && (
+      {pendingApproval && (
+        <Card className="border-amber-300 bg-amber-50/50">
+          <CardContent className="p-5 space-y-2">
+            <p className="font-semibold text-sm">Challenge entry pending review</p>
+            <p className="text-sm text-muted-foreground">Your profile and sample video are with the review team. You can submit challenge posts after the team approves your entry.</p>
+            {d.participant?.sampleVideoUrl && <a className="text-xs text-retail underline break-all" href={d.participant.sampleVideoUrl} target="_blank" rel="noopener noreferrer">Open your submitted sample video</a>}
+            {d.participant?.vettingNotes && <p className="text-xs text-muted-foreground">Automated check: {d.participant.vettingNotes}</p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {d.participant?.status === "REJECTED" && (
+        <Card className="border-red-200 bg-red-50/50">
+          <CardContent className="p-5 space-y-2">
+            <p className="font-semibold text-sm">Entry request not approved</p>
+            {d.participant.reviewFeedback && <p className="text-sm text-muted-foreground">{d.participant.reviewFeedback}</p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {!joined && !pendingApproval && (
         <Card>
           <CardContent className="p-5 space-y-3">
             {d.eligibility.eligible ? (
               <>
-                <p className="text-sm">Review the brief, awards and terms below. Joining enters you into the challenge — it doesn&apos;t guarantee a reward. Winners are decided by the rules after the performance period.</p>
+                <p className="text-sm">Request entry by selecting the social profile you will use and sharing a public sample video. The team reviews your profile and video before allowing challenge submissions. Approval does not guarantee a reward.</p>
+                <label className="block text-xs"><span className="block font-medium mb-1 text-muted-foreground">Social profile for this challenge</span>
+                  <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={selectedProfileUrl} onChange={(e) => setProfileUrl(e.target.value)}>
+                    <option value="">Choose a registered profile</option>
+                    {eligibleProfiles.map((profile) => <option key={profile.id} value={profile.profileUrl}>{enumLabel(profile.platform)} · {profile.username ? `@${profile.username}` : profile.profileUrl}</option>)}
+                  </select>
+                </label>
+                <label className="block text-xs"><span className="block font-medium mb-1 text-muted-foreground">Public sample video URL *</span>
+                  <input className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder="Paste a public TikTok, Reel, YouTube or Facebook video link" value={sampleVideoUrl} onChange={(e) => setSampleVideoUrl(e.target.value)} /></label>
+                {!eligibleProfiles.length && <p className="text-xs text-destructive">Add an eligible social profile to your creator account before requesting entry.</p>}
                 {c.terms && (
                   <div className="rounded-md bg-muted p-3 text-xs max-h-40 overflow-y-auto whitespace-pre-wrap">{c.terms}</div>
                 )}
@@ -168,8 +215,8 @@ export default function CreatorChallengeDetailPage() {
                   <input type="checkbox" className="mt-0.5" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} />
                   <span>I&apos;ve read and accept the challenge rules and terms (version {c.rulesVersion}).</span>
                 </label>
-                <Button onClick={() => call("POST", { acceptTerms: true })} disabled={!acceptTerms || busy}>
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null} Join challenge
+                <Button onClick={() => call("POST", { acceptTerms: true, profileUrl: selectedProfileUrl, sampleVideoUrl })} disabled={!acceptTerms || busy || !selectedProfileUrl || !sampleVideoUrl.trim()}>
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null} Request to join
                 </Button>
               </>
             ) : (
@@ -451,6 +498,11 @@ function SubmissionsSection({ detail, canSubmit, reload, copyLink, copied }: {
                     <p className="text-[11px] text-muted-foreground">{enumLabel(s.platform)} · submitted {new Date(s.submittedAt).toLocaleString("en-GB")}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${badge.cls}`}>{badge.label}</span>
+                </div>
+                <div className="rounded-md border p-2.5 text-xs">
+                  <p className={s.ownershipMatch ? "font-medium text-green-700" : "font-medium text-amber-700"}>Video check: {enumLabel(s.verificationStatus || "PENDING")}{s.verifiedHandle ? ` · @${s.verifiedHandle}` : ""}{s.verificationProvider ? ` · ${s.verificationProvider}` : ""}</p>
+                  {s.verificationNotes && <p className="mt-1 text-muted-foreground">{s.verificationNotes}</p>}
+                  {s.metrics && <p className="mt-1 text-muted-foreground">{Number(s.metrics.views ?? 0).toLocaleString()} views · {Number(s.metrics.likes ?? 0)} likes · {Number(s.metrics.comments ?? 0)} comments · {Number(s.metrics.shares ?? 0)} shares ({s.metrics.verified ? "verified" : "unverified"})</p>}
                 </div>
                 {s.reviewFeedback && <p className="text-xs bg-muted rounded px-2 py-1.5">{s.reviewFeedback}</p>}
                 {s.status === "APPROVED" && (

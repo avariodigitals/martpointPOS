@@ -27,7 +27,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export default function CreatorChallengesPage() {
   const [items, setItems] = useState<ChallengeCard[]>([])
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<"available" | "joined" | "completed">("available")
+  const [tab, setTab] = useState<"available" | "pending" | "joined" | "completed">("available")
 
   useEffect(() => {
     fetch("/api/creator/challenges")
@@ -38,9 +38,10 @@ export default function CreatorChallengesPage() {
   }, [])
 
   const joined = items.filter((c) => c.participantStatus === "JOINED")
-  const completed = items.filter((c) => c.status === "COMPLETED" || (c.participantStatus && c.status !== "ACTIVE"))
-  const available = items.filter((c) => !joined.includes(c) && !completed.includes(c))
-  const shown = tab === "joined" ? joined : tab === "completed" ? completed : available
+  const pending = items.filter((c) => c.participantStatus === "PENDING_APPROVAL")
+  const completed = items.filter((c) => c.status === "COMPLETED" || (c.participantStatus === "JOINED" && c.status !== "ACTIVE"))
+  const available = items.filter((c) => !joined.includes(c) && !pending.includes(c) && !completed.includes(c))
+  const shown = tab === "pending" ? pending : tab === "joined" ? joined : tab === "completed" ? completed : available
 
   return (
     <div className="space-y-5 max-w-4xl">
@@ -50,10 +51,10 @@ export default function CreatorChallengesPage() {
       </div>
 
       <div className="flex gap-1 border-b border-border">
-        {(["available", "joined", "completed"] as const).map((t) => (
+        {(["available", "pending", "joined", "completed"] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)}
             className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px capitalize ${tab === t ? "border-retail text-foreground" : "border-transparent text-muted-foreground"}`}>
-            {t} {t === "joined" && joined.length > 0 ? `(${joined.length})` : ""}
+            {t === "pending" && pending.length > 0 ? `(${pending.length})` : t === "joined" && joined.length > 0 ? `(${joined.length})` : ""}
           </button>
         ))}
       </div>
@@ -64,7 +65,7 @@ export default function CreatorChallengesPage() {
         <Card><CardContent className="p-8 text-center">
           <Trophy className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
           <p className="font-medium">
-            {tab === "available" ? "No challenges open right now" : tab === "joined" ? "You haven't joined any challenges" : "No completed challenges"}
+            {tab === "available" ? "No challenges open right now" : tab === "pending" ? "No entry requests awaiting review" : tab === "joined" ? "You haven't joined any challenges" : "No completed challenges"}
           </p>
           <p className="text-sm text-muted-foreground mt-1">
             {tab === "available" ? "New challenges are announced in your notifications." : "Challenges you join will appear here."}
@@ -83,6 +84,7 @@ export default function CreatorChallengesPage() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-semibold">{c.name}</p>
                           {c.joined && <span className="rounded-full bg-retail/10 text-retail px-2 py-0.5 text-[10px] font-medium">Joined</span>}
+                          {c.participantStatus === "PENDING_APPROVAL" && <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-medium">Pending review</span>}
                           {c.amended && <span className="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[10px] font-medium">Rules updated</span>}
                         </div>
                         {c.theme && <p className="text-xs text-retail mt-0.5">{c.theme}</p>}
@@ -99,6 +101,7 @@ export default function CreatorChallengesPage() {
                           <p className="flex items-center gap-1 text-xs text-amber-700 mt-2"><Lock className="w-3 h-3" />{c.reasons[0]}</p>
                         )}
                         {c.joined && <p className="flex items-center gap-1 text-xs text-green-700 mt-2"><CheckCircle2 className="w-3 h-3" />You&apos;re in — check the brief and submit your content.</p>}
+                        {c.participantStatus === "PENDING_APPROVAL" && <p className="text-xs text-amber-800 mt-2">Your profile and sample video are being reviewed.</p>}
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${badge.cls}`}>{badge.label}</span>
                     </div>

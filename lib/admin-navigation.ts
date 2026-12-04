@@ -115,6 +115,41 @@ export const adminNavItems: AdminNavItem[] = [
     section: "Creator Network"
   },
   {
+    href: "/admin/creators/engagement-programme",
+    label: "Engagement Programme",
+    icon: Handshake,
+    page: "creator.settings.manage",
+    section: "Creator Network"
+  },
+  {
+    href: "/admin/creators/engagements",
+    label: "Engagement invitations",
+    icon: Handshake,
+    page: "creator.engagement.manage",
+    section: "Creator Network"
+  },
+  {
+    href: "/admin/creators/engagements/payments",
+    label: "Creator engagement payments",
+    icon: Wallet,
+    page: "finance.payments.view",
+    section: "Finance"
+  },
+  {
+    href: "/admin/creators/engagements/scorecard-templates",
+    label: "Creator scorecard templates",
+    icon: ClipboardCheck,
+    page: "creator.settings.manage",
+    section: "Creator Network"
+  },
+  {
+    href: "/admin/creators/engagements/reports",
+    label: "Engagement reports",
+    icon: BarChart3,
+    page: "creator.engagement.report.view",
+    section: "Creator Network"
+  },
+  {
     href: "/admin/creators/applications",
     label: "Applications",
     icon: FileText,

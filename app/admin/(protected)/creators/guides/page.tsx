@@ -137,7 +137,7 @@ export default function AdminGuidesPage() {
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Business Type Guides</h2>
-          <p className="text-muted-foreground">One creator guide per supported MartPoint business type.</p>
+          <p className="text-muted-foreground">Creator guides for supported MartPoint business types, plus clearly marked discovery opportunities.</p>
         </div>
         <Button onClick={openNew}><Plus className="w-4 h-4 mr-1" /> New guide</Button>
       </div>

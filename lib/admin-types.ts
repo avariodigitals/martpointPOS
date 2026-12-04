@@ -138,6 +138,13 @@ export const CREATOR_PERMISSIONS = [
   "creator.notifications.send",
 ] as const
 
+export const CREATOR_ENGAGEMENT_PERMISSIONS = [
+  "creator.engagement.manage",
+  "creator.engagement.review",
+  "creator.engagement.approve",
+  "creator.engagement.report.view",
+] as const
+
 /** Business Growth Programme is restricted to Admin by default. */
 export const BUSINESS_GROWTH_PERMISSIONS = [
   "business_growth.manage",
@@ -161,8 +168,8 @@ export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
 }
 
 export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
-  Admin: ["dashboard", "seo", "blog", "faqs", "tracker", "analytics", "settings", "integrations", "users", "leads", "quotations", "customers", "finance", "approvals", "onboarding", "partners", "businesses", "support", "azera", "customer_success", "compliance", "tasks", "marketing", "status"],
-  "Super Admin": ["dashboard", "seo", "blog", "faqs", "tracker", "analytics", "settings", "integrations", "users", "leads", "quotations", "customers", "finance", "approvals", "onboarding", "partners", "businesses", "support", "azera", "customer_success", "compliance", "tasks", "marketing", "status"],
+  Admin: ["dashboard", "seo", "blog", "faqs", "tracker", "analytics", "settings", "integrations", "users", "leads", "quotations", "customers", "finance", "approvals", "onboarding", "partners", "businesses", "support", "azera", "customer_success", "compliance", "tasks", "marketing", "status", ...CREATOR_ENGAGEMENT_PERMISSIONS],
+  "Super Admin": ["dashboard", "seo", "blog", "faqs", "tracker", "analytics", "settings", "integrations", "users", "leads", "quotations", "customers", "finance", "approvals", "onboarding", "partners", "businesses", "support", "azera", "customer_success", "compliance", "tasks", "marketing", "status", ...CREATOR_ENGAGEMENT_PERMISSIONS],
   Finance: ["dashboard", "finance", "finance.invoices.view", "finance.payments.view", "approvals", "partner_quotes", "tracker", "analytics", "leads", "quotations", "customers", "onboarding", "businesses", "compliance"],
   "Digital Marketer": ["dashboard", "seo", "blog", "faqs", "tracker", "analytics", "leads", "quotations", "customers", "onboarding", "businesses", "marketing", ...CREATOR_PERMISSIONS],
   Sales: ["dashboard", "finance.invoices.view", "finance.payments.view", "leads", "quotations", "customers", "onboarding", "businesses", "azera"],

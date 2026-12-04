@@ -178,6 +178,13 @@ export const adminNavItems: AdminNavItem[] = [
     section: "Creator Network"
   },
   {
+    href: "/admin/creators/learning?type=ASSESSMENT",
+    label: "Creator Assessments",
+    icon: ClipboardCheck,
+    page: "creator.learning.manage",
+    section: "Creator Network"
+  },
+  {
     href: "/admin/creators/kit",
     label: "Creator Kit",
     icon: FolderOpen,

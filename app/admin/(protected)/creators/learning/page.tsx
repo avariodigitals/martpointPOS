@@ -63,6 +63,13 @@ export default function AdminLearningPage() {
   const [questionsFor, setQuestionsFor] = useState<string | null>(null)
   const [questions, setQuestions] = useState<Question[]>([])
   const [savingQuestions, setSavingQuestions] = useState(false)
+  const [previewQuestions, setPreviewQuestions] = useState(false)
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("type") === "ASSESSMENT") {
+      setFilter("ASSESSMENT")
+    }
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -78,7 +85,7 @@ export default function AdminLearningPage() {
 
   function openNew() {
     setEditing("new")
-    setForm({ ...emptyForm })
+    setForm({ ...emptyForm, type: filter === "ASSESSMENT" ? "ASSESSMENT" : emptyForm.type })
     setMsg(null)
     setQuestionsFor(null)
   }
@@ -167,10 +174,11 @@ export default function AdminLearningPage() {
     })
   }
 
-  async function openQuestions(id: string) {
+  async function openQuestions(id: string, preview = false) {
     const r = await fetch(`/api/admin/creators/learning/${id}/questions`)
     const d = await r.json()
     setQuestions(d.questions || [])
+    setPreviewQuestions(preview)
     setQuestionsFor(id)
   }
 
@@ -198,11 +206,11 @@ export default function AdminLearningPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Learning Centre</h2>
-          <p className="text-muted-foreground">Manage Creator Academy content — lessons, videos, guides, links, assessments.</p>
-          <p className="text-xs text-muted-foreground mt-1">Creator onboarding assessments live here: filter Type → Assessment, use Edit for pass settings, and Manage questions to edit the question bank. This is separate from the AI application review.</p>
+          <h2 className="text-2xl font-bold tracking-tight">{filter === "ASSESSMENT" ? "Creator Assessments" : "Learning Centre"}</h2>
+          <p className="text-muted-foreground">{filter === "ASSESSMENT" ? "Review the creator onboarding assessment and preview its questions before editing or publishing." : "Manage Creator Academy content — lessons, videos, guides, links, assessments."}</p>
+          <p className="text-xs text-muted-foreground mt-1">Creator onboarding assessments live here. Use Preview questions to inspect the question bank, or Manage questions to edit it. This is separate from the AI application review.</p>
         </div>
-        <Button onClick={openNew}><Plus className="w-4 h-4 mr-1" /> New content</Button>
+        <Button onClick={openNew}><Plus className="w-4 h-4 mr-1" /> {filter === "ASSESSMENT" ? "New assessment" : "New content"}</Button>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -269,9 +277,14 @@ export default function AdminLearningPage() {
                         <Button size="sm" variant="outline" onClick={() => setViewing(it)} title="View content"><Eye className="w-3.5 h-3.5 mr-1" /> View</Button>
                         <Button size="sm" variant="outline" onClick={() => openEdit(it)} title="Edit content"><Pencil className="w-3.5 h-3.5 mr-1" /> Edit</Button>
                         {it.type === "ASSESSMENT" && (
+                          <>
+                          <Button size="sm" variant="outline" onClick={() => openQuestions(it.id, true)} title="Preview assessment questions">
+                            <Eye className="w-3.5 h-3.5 mr-1" /> Preview questions
+                          </Button>
                           <Button size="sm" variant="outline" onClick={() => openQuestions(it.id)} title="Manage assessment questions">
                             <ListChecks className="w-3.5 h-3.5 mr-1" /> Manage questions
                           </Button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -343,7 +356,28 @@ export default function AdminLearningPage() {
       )}
 
       {questionsFor && (
-        <CreatorContentModal title="Assessment questions" onClose={() => setQuestionsFor(null)} wide>
+        <CreatorContentModal title={previewQuestions ? "Preview assessment questions" : "Manage assessment questions"} onClose={() => setQuestionsFor(null)} wide>
+          {previewQuestions ? (
+            <div className="space-y-4">
+              {questions.length === 0 ? <p className="rounded-md border p-4 text-sm text-muted-foreground">No questions have been added to this assessment yet.</p> : questions.map((question, index) => (
+                <section key={question.id || index} className="space-y-3 rounded-md border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="font-medium">{index + 1}. {question.question}</h3>
+                    <span className="rounded-full bg-muted px-2 py-1 text-xs">{question.type === "MULTI" ? "Choose all that apply" : question.type === "TRUE_FALSE" ? "True or false" : "Choose one"}</span>
+                  </div>
+                  <ol className="space-y-2">
+                    {(question.type === "TRUE_FALSE" ? [{ key: "true", text: "True" }, { key: "false", text: "False" }] : question.options).map((option) => (
+                      <li key={option.key} className={`rounded-md border px-3 py-2 text-sm ${question.correctKeys.includes(option.key) ? "border-emerald-300 bg-emerald-50" : ""}`}>
+                        <span className="mr-2 font-mono text-xs text-muted-foreground">{option.key.toUpperCase()}.</span>{option.text}
+                        {question.correctKeys.includes(option.key) && <span className="ml-2 text-xs font-medium text-emerald-800">Correct answer</span>}
+                      </li>
+                    ))}
+                  </ol>
+                  {question.feedback && <p className="border-t pt-3 text-xs text-muted-foreground"><strong>Explanation:</strong> {question.feedback}</p>}
+                </section>
+              ))}
+            </div>
+          ) : (
           <div className="space-y-4">
             {questions.map((q, qi) => (
               <div key={qi} className="rounded-md border p-4 space-y-3">
@@ -419,6 +453,7 @@ export default function AdminLearningPage() {
               </Button>
             </div>
           </div>
+          )}
         </CreatorContentModal>
       )}
 

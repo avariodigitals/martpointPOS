@@ -245,6 +245,7 @@ export function ApplicationDetail({ id }: { id: string }) {
   const [activateWebsite, setActivateWebsite] = useState("")
   const [activateDisplay, setActivateDisplay] = useState("")
   const [activating, setActivating] = useState(false)
+  const [referralReadiness, setReferralReadiness] = useState<{ ready: boolean; missing: string[] } | null>(null)
 
   // Recreated only when the application id changes, so the mount effect below
   // can depend on it without re-running on every render.
@@ -623,7 +624,7 @@ export function ApplicationDetail({ id }: { id: string }) {
   }
 
   const score = complianceScore()
-  const canActivate = ["APPROVED", "AGREEMENT_PENDING", "TRAINING", "CERTIFICATION_PENDING", "ACTIVE"].includes(app.status) && score.complete
+  const canActivate = ["APPROVED", "AGREEMENT_PENDING", "TRAINING", "CERTIFICATION_PENDING", "ACTIVE"].includes(app.status) && score.complete && (app.requested_partner_type !== "REFERRAL" || referralReadiness?.ready === true)
   const latestAi = aiReviews[0]
 
   return (
@@ -639,7 +640,7 @@ export function ApplicationDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      {actionMsg && <p className={`text-sm ${actionMsg.includes("failed") || actionMsg.includes("Failed") ? "text-red-500" : "text-green-600"}`}>{actionMsg}</p>}
+      {actionMsg && <p className={`text-sm ${/failed|cannot|missing|blocked|could not|error/i.test(actionMsg) ? "text-red-500" : "text-green-600"}`}>{actionMsg}</p>}
 
       {/* Tab bar */}
       <div className="flex flex-wrap gap-1 border-b border-border">
@@ -1050,7 +1051,7 @@ export function ApplicationDetail({ id }: { id: string }) {
                 </div>
                 <p className="text-xs text-muted-foreground mt-2">
                   {score.complete
-                    ? "All required compliance documents are verified and approved. The partner can be activated."
+                    ? "All required compliance documents are verified and approved. Review Activation & Agreements for the remaining activation checks."
                     : `Missing or pending documents: ${score.missing.map((d) => d.document_type).join(", ")}.`}
                 </p>
               </div>
@@ -1159,7 +1160,7 @@ export function ApplicationDetail({ id }: { id: string }) {
       {/* ─────────── Activation & Agreements ─────────── */}
       {tab === "activation" && (
         <div className="space-y-6">
-          {app.requested_partner_type === "REFERRAL" && <InstrumentsPanel applicationId={id} />}
+          {app.requested_partner_type === "REFERRAL" && <InstrumentsPanel applicationId={id} onReadinessChange={setReferralReadiness} />}
 
           {["APPROVED", "AGREEMENT_PENDING", "TRAINING", "CERTIFICATION_PENDING", "ACTIVE"].includes(app.status) && (
             <AgreementForm applicationId={id} onGenerated={fetchDetail} />
@@ -1169,12 +1170,16 @@ export function ApplicationDetail({ id }: { id: string }) {
             <Card>
               <CardHeader><CardTitle className="text-sm font-medium flex items-center gap-2"><UserCheck className="w-4 h-4" /> Partner Activation</CardTitle></CardHeader>
               <CardContent className="space-y-4">
-                <div className={`flex items-start gap-2 rounded-md p-3 text-sm ${score.complete ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}>
+                <div className={`flex items-start gap-2 rounded-md p-3 text-sm ${canActivate ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}>
                   <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
                   <span>
-                    {score.complete
-                      ? "All required compliance documents are verified. You can activate this partner."
-                      : `Activation is blocked until all required compliance documents are verified/approved (${score.verified}/${score.total}).`}
+                    {!score.complete
+                      ? `Activation is blocked until all required compliance documents are verified/approved (${score.verified}/${score.total}).`
+                      : app.requested_partner_type === "REFERRAL" && !referralReadiness
+                        ? "Checking activation requirements…"
+                        : app.requested_partner_type === "REFERRAL" && !referralReadiness?.ready
+                          ? `Complete the Activation readiness steps above: ${referralReadiness?.missing.join(", ")}.`
+                          : "All required activation checks are complete. You can activate this partner."}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

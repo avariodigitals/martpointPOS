@@ -435,7 +435,7 @@ export async function evaluateReferralActivationGates(opts: {
     ? `partner_id.eq.${partnerId},application_id.eq.${applicationId}`
     : `application_id.eq.${applicationId}`
 
-  const [{ data: agreement }, { data: schedule }, { data: profile }] = await Promise.all([
+  const [{ data: agreement }, { data: schedule }, { data: profile }, signingResult] = await Promise.all([
     supabase
       .from("partner_agreements")
       .select("id,status")
@@ -460,12 +460,27 @@ export async function evaluateReferralActivationGates(opts: {
           .eq("partner_id", partnerId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    supabase.from("partner_agreement_signing")
+      .select("status,partner_signed_at,final_document_path,agreement_payload")
+      .eq("application_id", applicationId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ])
+
+  if (signingResult.error) throw new Error("Could not verify the signed Partner Agreement. Please retry.")
+  const master = signingResult.data
+  const masterInForce = master?.status === "EXECUTED" && !!master.partner_signed_at && !!master.final_document_path &&
+    (master.agreement_payload as Record<string, unknown> | null)?.partnerType === "REFERRAL"
 
   return referralActivationGates({
     applicationStatus: (opts.application.status as string) || "",
     identityVerified: opts.identityVerified,
-    agreementInForce: !!agreement,
+    // A master agreement already signed electronically fulfils the same gate.
+    // If a master revision exists, its current state takes precedence over an
+    // older legacy instrument, including unsigned replacement revisions.
+    agreementInForce: master ? masterInForce : !!agreement,
     scheduleInForce: !!schedule,
     payoutProfileVerified: (profile as Record<string, unknown> | null)?.verification_status === "VERIFIED",
     orientationCompleted: !!opts.application.orientation_completed_at,

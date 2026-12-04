@@ -123,10 +123,11 @@ function Input({
   )
 }
 
-export function InstrumentsPanel({ applicationId }: { applicationId: string }) {
+export function InstrumentsPanel({ applicationId, onReadinessChange }: { applicationId: string; onReadinessChange?: (gates: { ready: boolean; missing: string[] }) => void }) {
   const { toast } = useToast()
   const [detail, setDetail] = useState<Detail | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState("")
   const [busy, setBusy] = useState("")
   const [preview, setPreview] = useState<{ url: string; type: "agreement" | "schedule" } | null>(null)
 
@@ -135,29 +136,38 @@ export function InstrumentsPanel({ applicationId }: { applicationId: string }) {
   const [verifyNotes, setVerifyNotes] = useState("")
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/admin/partners/applications/${applicationId}/instruments`)
-    if (!res.ok) {
+    setLoadError("")
+    try {
+      const res = await fetch(`/api/admin/partners/applications/${applicationId}/instruments`, { cache: "no-store" })
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}))
+        throw new Error(result.error || "Activation checks could not load. Please retry.")
+      }
+      const json = (await res.json()) as Detail
+      setDetail(json)
+      onReadinessChange?.(json.gates)
+      setTerms((t) => ({
+        ...t,
+        firstYear: String(json.standardTerms.firstYearRatePercent),
+        renewal: String(json.standardTerms.firstRenewalRatePercent),
+        protection: String(json.standardTerms.protectionDays),
+        holding: String(json.standardTerms.holdingDays),
+        payout: String(json.standardTerms.payoutDaysAfterMonthEnd),
+      }))
+      setProfile((p) => ({
+        ...p,
+        accountName: json.payoutProfile?.accountName || p.accountName,
+        contactEmail: json.payoutProfile?.contactEmail || p.contactEmail,
+        taxReference: json.payoutProfile?.taxReference || p.taxReference,
+      }))
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Activation checks could not load. Please retry."
+      setLoadError(message)
+      onReadinessChange?.({ ready: false, missing: [message] })
+    } finally {
       setLoading(false)
-      return
     }
-    const json = (await res.json()) as Detail
-    setDetail(json)
-    setTerms((t) => ({
-      ...t,
-      firstYear: String(json.standardTerms.firstYearRatePercent),
-      renewal: String(json.standardTerms.firstRenewalRatePercent),
-      protection: String(json.standardTerms.protectionDays),
-      holding: String(json.standardTerms.holdingDays),
-      payout: String(json.standardTerms.payoutDaysAfterMonthEnd),
-    }))
-    setProfile((p) => ({
-      ...p,
-      accountName: json.payoutProfile?.accountName || p.accountName,
-      contactEmail: json.payoutProfile?.contactEmail || p.contactEmail,
-      taxReference: json.payoutProfile?.taxReference || p.taxReference,
-    }))
-    setLoading(false)
-  }, [applicationId])
+  }, [applicationId, onReadinessChange])
 
   useEffect(() => {
     // This effect intentionally starts the request; load owns its loading state.
@@ -183,7 +193,10 @@ export function InstrumentsPanel({ applicationId }: { applicationId: string }) {
         return
       }
       if (json.detail) {
-        setDetail(json.detail)
+        // Action responses contain updated records; retain permission and UI
+        // metadata supplied by GET so the panel stays usable after each step.
+        setDetail((previous) => previous ? { ...previous, ...json.detail } as Detail : json.detail!)
+        onReadinessChange?.(json.detail.gates)
         if (previewRequest) {
           const rows = previewRequest.type === "agreement" ? json.detail.agreements : json.detail.schedules
           const generated = rows.find((row) => row.id === previewRequest.recordId)
@@ -220,10 +233,11 @@ export function InstrumentsPanel({ applicationId }: { applicationId: string }) {
       </Card>
     )
   }
+  if (loadError) return <Card><CardContent className="space-y-3 p-4"><p role="alert" className="text-sm text-red-700">{loadError}</p><Button variant="outline" size="sm" onClick={() => void load()}>Retry activation checks</Button></CardContent></Card>
   if (!detail || !detail.isReferral) return null
 
   const inForce = (rows: Status[]) => rows.some((r) => r.status === "EXECUTED" || r.status === "ACTIVE")
-  const agreementLive = inForce(detail.agreements)
+  const agreementLive = !detail.gates.missing.includes("executed Referral Partner Agreement")
   const scheduleLive = inForce(detail.schedules)
 
   return (
@@ -269,7 +283,7 @@ export function InstrumentsPanel({ applicationId }: { applicationId: string }) {
         </CardHeader>
         <CardContent className="space-y-3">
           {detail.agreements.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No agreement record yet — create the draft, then take it through review and signature.</p>
+            <p className="text-sm text-muted-foreground">{agreementLive ? "The electronically signed Partner Agreement is recorded in the Partner Agreement panel below. No duplicate agreement is required." : "No signed agreement is recorded. Generate and issue the Partner Agreement below."}</p>
           ) : (
             detail.agreements.map((a) => (
               <div key={a.id} className="border border-border rounded-md p-3 space-y-2">

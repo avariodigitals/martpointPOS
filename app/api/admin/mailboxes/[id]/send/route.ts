@@ -9,6 +9,7 @@ import { sanitizeSupportHtml } from "@/lib/support-html"
 import { readSettings } from "@/lib/settings"
 import { getProfileSignatureScale, normalizeMartPointSignatureAssets, prepareProfileSignatureHtml } from "@/lib/email-signature"
 import { resolveUniqueLeadIdByAddress } from "@/lib/lead-emails-inbound"
+import { mailboxAttachmentStorageName } from "@/lib/mailbox-attachments"
 
 export const dynamic = "force-dynamic"
 
@@ -33,7 +34,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const mailbox = await getMailbox(id)
     if (!mailbox) return NextResponse.json({ error: "Mailbox not found." }, { status: 404 })
     const parsed = schema.safeParse(await request.json())
-    if (!parsed.success) return NextResponse.json({ error: "Add a valid recipient, subject, and message." }, { status: 400 })
+    if (!parsed.success) {
+      const fields = new Set(parsed.error.issues.map((issue) => String(issue.path[0] || "")))
+      const recipientFields = ["to", "cc", "bcc"]
+      if (recipientFields.some((field) => fields.has(field))) {
+        return NextResponse.json({ error: "Check the recipient email address. Enter a full address such as name@example.com; separate multiple addresses with commas." }, { status: 400 })
+      }
+      if (fields.has("subject")) return NextResponse.json({ error: "Add a subject before sending." }, { status: 400 })
+      if (fields.has("bodyHtml")) return NextResponse.json({ error: "Write a message before sending." }, { status: 400 })
+      if (fields.has("attachments")) return NextResponse.json({ error: "One or more attachments are invalid. Remove them and attach the files again." }, { status: 400 })
+      if (fields.has("threadId") || fields.has("requestId")) return NextResponse.json({ error: "This draft could not be sent. Reopen the composer and try again." }, { status: 400 })
+      return NextResponse.json({ error: "Some email details are missing or invalid. Check the recipient, subject, and message, then try again." }, { status: 400 })
+    }
     const payload = parsed.data
     const bodyHtml = sanitizeSupportHtml(payload.bodyHtml)
     const bodyText = htmlToText(bodyHtml)
@@ -61,7 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const uploadedAttachments = await Promise.all(payload.attachments.map(async (attachment, index) => {
       const filename = attachment.filename.replace(/[\\/\0]/g, "_")
       const bytes = Buffer.from(attachment.content, "base64")
-      const storagePath = `${id}/outbound-${payload.requestId}/${index}-${filename}`
+      const storagePath = `${id}/outbound-${payload.requestId}/${index}-${mailboxAttachmentStorageName(filename)}`
       const uploaded = await supabase.storage.from("admin-mailbox-attachments").upload(storagePath, bytes, { contentType: attachment.contentType || "application/octet-stream", upsert: true })
       if (uploaded.error) throw new Error(`Could not save attachment ${filename}: ${uploaded.error.message}`)
       return {

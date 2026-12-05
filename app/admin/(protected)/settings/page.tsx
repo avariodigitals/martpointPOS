@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from "@/components/ui/button"
 import { Loader2, Save, Settings, Wand2, MousePointerClick, ShieldCheck, MessageCircle } from "lucide-react"
 import { GoogleMeetSettingsCard } from "@/components/admin/google-meet-settings-card"
+import { VerifyMeSettingsCard } from "@/components/admin/verifyme-settings-card"
 import { DriveSettingsCard } from "@/components/admin/drive-settings-card"
 
 interface GeneralSettings {
@@ -927,6 +928,8 @@ export default function AdminSettingsPage() {
               </Button>
             </CardFooter>
           </Card>
+
+          <VerifyMeSettingsCard className={activeTab === "content" ? "hidden" : ""} />
 
           <GoogleMeetSettingsCard className={activeTab === "content" ? "hidden" : ""} />
 

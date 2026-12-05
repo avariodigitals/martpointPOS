@@ -16,7 +16,7 @@ export async function PATCH(
   const result = await resendPartnerInvitation(id, session.partnerUserId, "PARTNER")
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 })
 
-  return NextResponse.json({ success: true })
+  return NextResponse.json(result.emailSent ? { success: true } : { error: "Invitation refreshed, but its email could not be sent. Contact MartPoint support." }, { status: result.emailSent ? 200 : 502 })
 }
 
 export async function DELETE(

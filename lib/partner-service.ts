@@ -115,7 +115,7 @@ export interface InvitationInput {
 
 export async function createPartnerInvitation(
   input: InvitationInput
-): Promise<{ ok: true; token: string; user: PartnerUserRecord; invitationId: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; token: string; user: PartnerUserRecord; invitationId: string; emailSent: boolean } | { ok: false; error: string }> {
   if (!isSupabaseConfigured()) return { ok: false, error: "Database not configured" }
 
   const normalizedEmail = input.email.trim().toLowerCase()
@@ -183,7 +183,7 @@ export async function createPartnerInvitation(
     businessName: partner.businessName,
     link,
   })
-  await sendEmail({ to: normalizedEmail, subject: tpl.subject, text: tpl.text, html: tpl.html, replyTo: REPLY_TO.partners })
+  const emailSent = await sendEmail({ to: normalizedEmail, subject: tpl.subject, text: tpl.text, html: tpl.html, replyTo: REPLY_TO.partners })
 
   const ctx: AuditContext = {
     actorType: input.actorType,
@@ -202,7 +202,7 @@ export async function createPartnerInvitation(
     },
   })
 
-  return { ok: true, token, user: mapPartnerUser(user), invitationId: invitation.id }
+  return { ok: true, token, user: mapPartnerUser(user), invitationId: invitation.id, emailSent }
 }
 
 export async function getPartnerInvitationByToken(
@@ -279,8 +279,9 @@ export async function acceptPartnerInvitation(
 export async function resendPartnerInvitation(
   invitationId: string,
   invitedBy: string,
-  actorType: AuditContext["actorType"]
-): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
+  actorType: AuditContext["actorType"],
+  expectedPartnerId?: string,
+): Promise<{ ok: true; token: string; emailSent: boolean } | { ok: false; error: string }> {
   if (!isSupabaseConfigured()) return { ok: false, error: "Database not configured" }
 
   const { data: invitation, error } = await supabase
@@ -293,13 +294,26 @@ export async function resendPartnerInvitation(
 
   if (error || !invitation) return { ok: false, error: "Invitation not found" }
 
+  if (expectedPartnerId && invitation.partner_id !== expectedPartnerId) return { ok: false, error: "Invitation not found" }
+
+  const targetPartner = invitation.partners as Record<string, unknown> | null
+  const targetUser = invitation.partner_users as Record<string, unknown> | null
+  if (targetPartner?.status !== "ACTIVE" || targetUser?.status !== "INVITED") {
+    return { ok: false, error: "Only an invited user of an active partner can receive this invitation. Active users should sign in or reset their password." }
+  }
+
   const { token, tokenHash } = generateSecureToken()
   const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString()
 
-  await supabase
+  const { data: refreshed, error: refreshError } = await supabase
     .from("partner_invitations")
     .update({ token_hash: tokenHash, expires_at: expiresAt, updated_at: now() })
     .eq("id", invitationId)
+    .eq("token_hash", invitation.token_hash)
+    .is("accepted_at", null)
+    .is("revoked_at", null)
+    .select("id").maybeSingle()
+  if (refreshError || !refreshed) return { ok: false, error: "Could not refresh this invitation. Reload and retry." }
 
   const partner = (invitation as Record<string, unknown>).partners as Record<string, unknown>
   const user = (invitation as Record<string, unknown>).partner_users as Record<string, unknown>
@@ -310,7 +324,7 @@ export async function resendPartnerInvitation(
     businessName: partner.business_name as string,
     link,
   })
-  await sendEmail({ to: user.email as string, subject: tpl.subject, text: tpl.text, html: tpl.html, replyTo: REPLY_TO.partners })
+  const emailSent = await sendEmail({ to: user.email as string, subject: tpl.subject, text: tpl.text, html: tpl.html, replyTo: REPLY_TO.partners })
 
   const ctx: AuditContext = { actorType, actorId: invitedBy }
   await recordAudit(ctx, {
@@ -320,7 +334,7 @@ export async function resendPartnerInvitation(
     metadata: { partnerId: partner.id, partnerUserId: user.id },
   })
 
-  return { ok: true, token }
+  return { ok: true, token, emailSent }
 }
 
 export async function revokePartnerInvitation(

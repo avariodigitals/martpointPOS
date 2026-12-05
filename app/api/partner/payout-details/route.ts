@@ -3,6 +3,7 @@ import { z } from "zod"
 import { getPartnerSession, authorizePartner } from "@/lib/partner-auth"
 import { supabase, isSupabaseConfigured } from "@/lib/supabase"
 import { checkRateLimit } from "@/lib/rate-limit"
+import { resolvePayoutBank } from "@/lib/partner-payout-verification"
 import { requestBankChange } from "@/lib/referral-bank-changes"
 
 export const dynamic = "force-dynamic"
@@ -54,6 +55,7 @@ export async function GET() {
 }
 
 const schema = z.object({
+  newBankCode: z.string().regex(/^\d{3,12}$/).or(z.literal("")).optional(),
   newBankName: z.string().min(2).max(120),
   newAccountNumber: z.string().min(9).max(20),
   newAccountName: z.string().min(2).max(160),
@@ -73,6 +75,13 @@ export async function POST(request: Request) {
   const limit = await checkRateLimit(request, { key: "partner-payout-change", max: 5, windowSeconds: 3600 })
   if (!limit.allowed) return NextResponse.json({ error: "Too many change requests — try again later" }, { status: 429 })
 
+  if (parsed.data.newBankCode) {
+    try {
+      const bank = await resolvePayoutBank(parsed.data.newBankCode, parsed.data.newAccountNumber)
+      parsed.data.newAccountName = bank.accountName
+      parsed.data.newBankName = bank.bankName
+    } catch { return NextResponse.json({ error: "The new account could not be resolved. Check its details and retry." }, { status: 422 }) }
+  }
   const res = await requestBankChange({
     partnerId: session.partnerId,
     actor: { actorType: "PARTNER", actorId: session.partnerUserId, actorName: session.name },

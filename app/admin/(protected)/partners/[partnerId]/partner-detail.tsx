@@ -58,6 +58,7 @@ export function PartnerDetail({ partnerId, role }: { partnerId: string; role: st
   const [partner, setPartner] = useState<Record<string, unknown> | null>(null)
   const [capabilities, setCapabilities] = useState<string[]>([])
   const [users, setUsers] = useState<Record<string, unknown>[]>([])
+  const [invitationBusy, setInvitationBusy] = useState(false)
   const [invitations, setInvitations] = useState<Record<string, unknown>[]>([])
   const [documents, setDocuments] = useState<Record<string, unknown>[]>([])
   const [assignments, setAssignments] = useState<Record<string, unknown>[]>([])
@@ -392,6 +393,19 @@ export function PartnerDetail({ partnerId, role }: { partnerId: string; role: st
     if (data.success) { setEditingDetails(false); fetchOverview() }
   }
 
+  async function manageInvitation(invitationId: string, method: "PATCH" | "DELETE") {
+    if (invitationBusy) return
+    setInvitationBusy(true)
+    setMessage("")
+    try {
+      const response = await fetch(`/api/admin/partners/${partnerId}/invitations/${invitationId}`, { method })
+      const result = await response.json()
+      setMessage(!response.ok ? result.error || "Invitation action failed." : method === "DELETE" ? "Invitation revoked." : result.emailSent ? "Invitation resent by email." : "Invitation refreshed, but email delivery failed. Check Email Logs and retry.")
+      await fetchUsers()
+    } catch { setMessage("Invitation action failed. Please retry.") }
+    finally { setInvitationBusy(false) }
+  }
+
   async function inviteUser(e: React.FormEvent) {
     e.preventDefault()
     const res = await fetch(`/api/admin/partners/${partnerId}/users`, {
@@ -400,7 +414,7 @@ export function PartnerDetail({ partnerId, role }: { partnerId: string; role: st
       body: JSON.stringify(invite),
     })
     const data = await res.json()
-    setMessage(data.success ? "Invitation sent." : data.error || "Failed to invite user.")
+    setMessage(data.success ? (data.emailSent ? "Invitation sent." : "Invitation created, but email failed. Use Resend below after checking Email Logs.") : data.error || "Failed to invite user.")
     if (data.success) { setInvite({ fullName: "", email: "", role: "PARTNER_MANAGER" }); fetchUsers() }
   }
 
@@ -917,8 +931,8 @@ export function PartnerDetail({ partnerId, role }: { partnerId: string; role: st
                     <div key={i.id as string} className="flex items-center justify-between text-sm p-2 border-b border-border last:border-0">
                       <span>{(i.fullName as string) || (i.email as string)} · {roleLabel(i.role as string)} · Expires {new Date(i.expires_at as string).toLocaleDateString()}</span>
                       <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => router.refresh()}>Resend</Button>
-                        <Button size="sm" variant="outline" onClick={() => router.refresh()}>Revoke</Button>
+                        <Button size="sm" variant="outline" disabled={invitationBusy} onClick={() => void manageInvitation(String(i.id), "PATCH")}>Resend</Button>
+                        <Button size="sm" variant="outline" disabled={invitationBusy} onClick={() => void manageInvitation(String(i.id), "DELETE")}>Revoke</Button>
                       </div>
                     </div>
                   ))}

@@ -5,6 +5,7 @@ import { sendEmail, REPLY_TO } from "./email"
 import { renderEmailTemplate } from "./email-templates"
 import { recordStatusHistory, sendApplicationStatusEmail } from "./partners"
 import { uploadPartnerDocument, createSignedDocUrl } from "./partner-documents"
+import { verifyPartnerPayout, verificationProfileFields, saveSubmittedPayoutProfile } from "./partner-payout-verification"
 import { publicUrl } from "./public-url"
 
 export interface ComplianceDocWithToken {
@@ -502,6 +503,8 @@ export async function getComplianceDocumentByToken(token: string): Promise<{
 }
 
 export async function submitComplianceBankDetailsByToken(token: string, input: {
+  taxReference?: string
+  bankCode?: string
   bankName: string
   accountName: string
   accountNumber: string
@@ -519,18 +522,35 @@ export async function submitComplianceBankDetailsByToken(token: string, input: {
   if (!tokenRow || tokenRow.used_at || (tokenRow.expires_at && tokenRow.expires_at < now())) {
     return { ok: false, error: "This compliance link is invalid, expired, or already used. Please request a new one." }
   }
-  const { data: doc } = await supabase.from("partner_documents").select("id, document_type, verification_status")
+  const { data: doc } = await supabase.from("partner_documents").select("id, application_id, document_type, verification_status")
     .eq("id", tokenRow.partner_document_id).single()
   if (!doc || !/bank/i.test(String(doc.document_type))) return { ok: false, error: "This request does not accept bank details" }
   if (["VERIFIED", "APPROVED"].includes(String(doc.verification_status))) return { ok: false, error: "This request has already been approved" }
 
+  const { data: application } = await supabase.from("partner_applications")
+    .select("business_name,full_name,registration_number").eq("id", doc.application_id).single()
+  if (!application) return { ok: false, error: "Could not load the registered business details." }
+  const verification = await verifyPartnerPayout({ bankCode: input.bankCode || "", accountNumber,
+    legalName: String(application.business_name || application.full_name || ""), registrationNumber: String(application.registration_number || ""), taxReference: input.taxReference || "" })
+  const verifiedFields = { bankName: verification.bankName || bankName, accountName: verification.accountName || accountName, accountNumber,
+    bankCode: input.bankCode || "", taxReference: verification.taxReference, bankVerificationStatus: verification.bankStatus,
+    taxVerificationStatus: verification.taxStatus, verificationCheckedAt: verification.checkedAt, verificationFingerprint: verification.fingerprint }
+  const { data: partner } = await supabase.from("partners").select("id").eq("application_id", doc.application_id).maybeSingle()
+  if (partner) {
+    try {
+      await saveSubmittedPayoutProfile(String(partner.id), { bank_name: verifiedFields.bankName, account_name: verifiedFields.accountName,
+        account_number: accountNumber, tax_reference: verification.taxReference, ...verificationProfileFields(verification), updated_at: now() })
+    } catch (cause) { return { ok: false, error: cause instanceof Error ? cause.message : "Could not save payout verification." } }
+  }
   const { error } = await supabase.from("partner_documents").update({
-    submitted_fields: { bankName, accountName, accountNumber },
+    submitted_fields: verifiedFields,
     original_filename: "Bank details submitted securely",
     mime_type: "application/json",
     file_size: 0,
     storage_path: "",
-    verification_status: "SUBMITTED",
+    verification_status: verification.bankStatus === "VERIFIED" ? "VERIFIED" : "SUBMITTED",
+    verified_at: verification.bankStatus === "VERIFIED" ? verification.checkedAt : null,
+    notes: verification.message,
     uploaded_at: now(),
     updated_at: now(),
   }).eq("id", doc.id)

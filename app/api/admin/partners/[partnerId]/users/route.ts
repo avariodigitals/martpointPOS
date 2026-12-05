@@ -48,7 +48,7 @@ export async function POST(
     })
 
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 })
-    return NextResponse.json({ success: true, user: result.user })
+    return NextResponse.json({ success: true, user: result.user, emailSent: result.emailSent })
   } catch {
     return NextResponse.json({ error: "Failed to invite user" }, { status: 500 })
   }

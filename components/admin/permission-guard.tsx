@@ -15,6 +15,7 @@ const pageMap: Record<string, string> = {
   "/admin/businesses": "businesses",
   "/admin/seo": "seo",
   "/admin/blog": "blog",
+  "/admin/product-updates": "blog",
   "/admin/faqs": "faqs",
   "/admin/tracker": "tracker",
   "/admin/analytics": "analytics",

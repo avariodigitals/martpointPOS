@@ -577,7 +577,7 @@ export function ApplicationDetail({ id }: { id: string }) {
       })
       const data = await res.json()
       if (data.success) {
-        setActionMsg(`Partner activated! Partner ID: ${data.partner.partner_id}`)
+        setActionMsg(`Partner activated! Partner ID: ${data.partner.partner_id}. ${data.invitation?.sent ? "Portal invitation emailed to the applicant." : data.invitation?.reason || "Open the partner Users tab to manage their portal invitation."}`)
         fetchDetail()
       } else {
         setActionMsg(data.error || "Activation failed")

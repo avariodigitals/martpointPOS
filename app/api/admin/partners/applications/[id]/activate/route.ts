@@ -1,8 +1,9 @@
+import { partnerActivationMessage, type ActivationInvitationResult } from "@/lib/partner-activation-message"
 import { NextResponse } from "next/server"
 import { authorizeAdmin } from "@/lib/admin-auth"
 import { supabase, isSupabaseConfigured } from "@/lib/supabase"
 import { generatePartnerId, recordStatusHistory, sendApplicationStatusEmail, type PartnerType, type PartnerStatus, type ApplicationStatus } from "@/lib/partners"
-import { seedPartnerCapabilities, createPartnerInvitation } from "@/lib/partner-service"
+import { seedPartnerCapabilities, createPartnerInvitation, resendPartnerInvitation } from "@/lib/partner-service"
 import { issueActivationConfirmation, linkApplicationGeneratedDocs } from "@/lib/partner-generated-docs"
 import { recordAudit, AUDIT_ACTIONS, AUDIT_ENTITIES, auditContextFromSession, type AuditContext } from "@/lib/audit"
 import { evaluateReferralActivationGates } from "@/lib/referral-agreements"
@@ -139,18 +140,17 @@ export async function POST(
       }
       // Also mark application ACTIVE
       await supabase.from("partner_applications").update({ status: "ACTIVE", updated_at: now }).eq("id", id)
-      // Notify the applicant that the application is now ACTIVE
-    await sendApplicationStatusEmail(
+      // Resolve portal access first so the activation email describes what happened.
+      const inviteResult = await autoInviteApplicant(existing.id, app, session!.userId, ctx)
+      await sendApplicationStatusEmail(
       app.email as string,
       (app.full_name as string) || (app.business_name as string),
       app.reference_number as string,
       "ACTIVE" as ApplicationStatus,
       app.status as ApplicationStatus,
-      "Your partnership is now active. You will receive a separate invitation to set up your Partner Portal access."
+      partnerActivationMessage(inviteResult)
     )
 
-    // Auto-invite the original applicant as PARTNER_OWNER (best-effort, non-blocking)
-      const inviteResult = await autoInviteApplicant(existing.id, app, session!.userId, ctx)
       return NextResponse.json({ success: true, partner: activated, alreadyExisted: true, invitation: inviteResult })
     }
 
@@ -214,17 +214,16 @@ export async function POST(
     await supabase.from("partner_applications").update({ status: "ACTIVE", updated_at: now }).eq("id", id)
 
     // Notify the applicant that the application is now ACTIVE
+    const inviteResult = await autoInviteApplicant(partner.id, app, session!.userId, ctx)
     await sendApplicationStatusEmail(
       app.email as string,
       (app.full_name as string) || (app.business_name as string),
       app.reference_number as string,
       "ACTIVE" as ApplicationStatus,
       app.status as ApplicationStatus,
-      "Your partnership is now active. You will receive a separate invitation to set up your Partner Portal access."
+      partnerActivationMessage(inviteResult)
     )
 
-    // Auto-invite the original applicant as PARTNER_OWNER (best-effort, non-blocking)
-    const inviteResult = await autoInviteApplicant(partner.id, app, session!.userId, ctx)
     return NextResponse.json({ success: true, partner, invitation: inviteResult })
   } catch {
     return NextResponse.json({ error: "Activation failed" }, { status: 500 })
@@ -233,18 +232,32 @@ export async function POST(
 
 /* ─── Helper: auto-invite the original applicant as PARTNER_OWNER ───
  * Uses the email + name from the application. If a user with that email already
- * exists (e.g. re-activation), the invitation is skipped gracefully.
+ * is already active, retain their login. Pending invitations are resent.
  */
 async function autoInviteApplicant(
   partnerId: string,
   app: Record<string, unknown>,
   adminUserId: string,
   ctx: AuditContext
-): Promise<{ sent: boolean; reason?: string } | null> {
+): Promise<ActivationInvitationResult> {
   const email = (app.email as string) || ""
   const fullName = (app.full_name as string) || ""
   if (!email || !fullName) return { sent: false, reason: "Missing email or name on application" }
 
+  const { data: existingUser } = await supabase.from("partner_users").select("id,partner_id,status")
+    .ilike("email", email.trim()).maybeSingle()
+  if (existingUser?.partner_id === partnerId && existingUser.status === "ACTIVE") {
+    return { sent: false, alreadyHasAccess: true, reason: "This applicant already has an active portal login. They can sign in or use Forgot password." }
+  }
+  if (existingUser?.partner_id === partnerId && existingUser.status === "INVITED") {
+    const { data: invitation } = await supabase.from("partner_invitations").select("id")
+      .eq("partner_user_id", existingUser.id).is("accepted_at", null).is("revoked_at", null)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle()
+    if (invitation) {
+      const resent = await resendPartnerInvitation(String(invitation.id), adminUserId, "ADMIN", partnerId)
+      return resent.ok ? { sent: resent.emailSent, ...(!resent.emailSent ? { reason: "Portal invitation email failed. Retry from the partner Users tab." } : {}) } : { sent: false, reason: resent.error }
+    }
+  }
   const result = await createPartnerInvitation({
     partnerId,
     fullName,
@@ -255,7 +268,7 @@ async function autoInviteApplicant(
   })
 
   if (result.ok) {
-    return { sent: true }
+    return { sent: result.emailSent, ...(!result.emailSent ? { reason: "Invitation was created, but its email failed. Resend it from the Partner Users tab." } : {}) }
   }
   // "already exists" is expected on re-activation — not an error
   return { sent: false, reason: result.error }

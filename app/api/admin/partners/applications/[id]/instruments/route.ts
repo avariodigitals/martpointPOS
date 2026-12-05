@@ -1,3 +1,4 @@
+import { verifyPartnerPayout, verificationProfileFields, saveSubmittedPayoutProfile, importApplicationPayoutProfile } from "@/lib/partner-payout-verification"
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { authorizeAdmin } from "@/lib/admin-auth"
@@ -45,11 +46,15 @@ function last4(account: string): string {
  * it here in PENDING_ACTIVATION breaks that loop without activating anything.
  */
 async function ensurePartnerRow(
-  application: Record<string, unknown>
+  application: Record<string, unknown>,
+  importPayout = true,
 ): Promise<{ id: string; partnerId: string } | { error: string }> {
   const applicationId = str(application.id)
   const { data: existing } = await supabase.from("partners").select("id, partner_id").eq("application_id", applicationId).maybeSingle()
-  if (existing) return { id: str(existing.id), partnerId: str(existing.partner_id) }
+  if (existing) {
+    if (importPayout) await importApplicationPayoutProfile(application, str(existing.id))
+    return { id: str(existing.id), partnerId: str(existing.partner_id) }
+  }
 
   const now = new Date().toISOString()
   const code = await generatePartnerId(str(application.country) || "NG")
@@ -72,6 +77,7 @@ async function ensurePartnerRow(
     .select("id, partner_id")
     .single()
   if (error || !created) return { error: error?.message || "Could not create the partner record" }
+  if (importPayout) await importApplicationPayoutProfile(application, str(created.id))
   return { id: str(created.id), partnerId: str(created.partner_id) }
 }
 
@@ -105,6 +111,11 @@ async function loadContext(applicationId: string) {
           .order("generated_at", { ascending: false })
       : Promise.resolve({ data: [] }),
   ])
+
+  const { data: bankSubmission } = await supabase.from("partner_documents").select("submitted_fields")
+    .eq("application_id", applicationId).ilike("document_type", "%bank%")
+    .not("submitted_fields", "is", null).order("uploaded_at", { ascending: false }).limit(1).maybeSingle()
+  const submittedBankDetails = bankSubmission?.submitted_fields as Record<string, string> | null
 
   const generatedDocs = (generatedDocsRes.data || []) as Record<string, unknown>[]
   const docFor = async (type: string, sourceRecordId: string, linkedDocumentId?: string | null) => {
@@ -143,6 +154,7 @@ async function loadContext(applicationId: string) {
     application: app as Record<string, unknown>,
     partner: partner ? (partner as Record<string, unknown>) : null,
     gates,
+    submittedBankDetails,
     agreements: ((agreementsRes.data || []) as Record<string, unknown>[]).map((a, index) => ({
       id: str(a.id),
       reference: str(a.reference_number),
@@ -184,6 +196,9 @@ async function loadContext(applicationId: string) {
             taxReference: str(p.tax_reference),
             taxDetailsVerified: Boolean(p.tax_details_verified),
             verificationStatus: str(p.verification_status),
+            bankVerificationStatus: str(p.bank_verification_status || "PENDING"),
+            taxVerificationStatus: str(p.tax_verification_status || "PENDING"),
+            bankCode: str(p.bank_code),
             verifiedAt: p.verified_at ? str(p.verified_at) : null,
             contactEmail: str(p.payout_contact_email),
           }
@@ -252,6 +267,7 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("issue_schedule_document"), scheduleId: z.string().uuid() }),
   z.object({
     action: z.literal("save_payout_profile"),
+    bankCode: z.string().regex(/^\d{3,12}$/).or(z.literal("")).optional(),
     bankName: z.string().max(120),
     accountNumber: z.string().max(32),
     accountName: z.string().max(160),
@@ -384,7 +400,7 @@ export async function POST(
 
     if (body.action === "save_payout_profile") {
       if (!referralAdminCan(role, "bank:approve")) return NextResponse.json({ error: "Your role cannot hold payout details" }, { status: 403 })
-      const partner = await ensurePartnerRow(ctxData.application)
+      const partner = await ensurePartnerRow(ctxData.application, false)
       if ("error" in partner) return NextResponse.json({ error: partner.error }, { status: 500 })
       if (ctxData.payoutProfile?.verificationStatus === "VERIFIED") {
         // A verified account is only changed through the dual-approval bank change flow.
@@ -393,24 +409,15 @@ export async function POST(
           { status: 400 }
         )
       }
-      const { error } = await supabase
-        .from("partner_payout_profiles")
-        .upsert(
-          {
-            partner_id: partner.id,
-            bank_name: body.bankName.trim(),
-            account_number: body.accountNumber.replace(/\s/g, ""),
-            account_name: body.accountName.trim(),
-            payout_contact_name: body.contactName.trim(),
-            payout_contact_email: body.contactEmail.trim(),
-            payout_contact_phone: body.contactPhone.trim(),
-            tax_reference: body.taxReference.trim(),
-            verification_status: "PENDING",
-            updated_at: nowIso,
-          },
-          { onConflict: "partner_id" }
-        )
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      const verification = await verifyPartnerPayout({ bankCode: body.bankCode || "", accountNumber: body.accountNumber.replace(/\s/g, ""),
+        legalName: str(ctxData.application.business_name || ctxData.application.full_name), registrationNumber: str(ctxData.application.registration_number), taxReference: body.taxReference })
+      const saved = await saveSubmittedPayoutProfile(partner.id, {
+        bank_name: verification.bankName || body.bankName.trim(), account_number: body.accountNumber.replace(/\s/g, ""),
+        account_name: verification.accountName || body.accountName.trim(), payout_contact_name: body.contactName.trim(),
+        payout_contact_email: body.contactEmail.trim(), payout_contact_phone: body.contactPhone.trim(),
+        tax_reference: verification.taxReference, ...verificationProfileFields(verification), updated_at: nowIso,
+      })
+      if (!saved) return NextResponse.json({ error: "This payout profile has already been verified. Use the bank change request process." }, { status: 409 })
       await recordAudit(auditCtx, {
         action: AUDIT_ACTIONS.PARTNER_UPDATED,
         entityType: AUDIT_ENTITIES.PARTNER_PAYOUT_PROFILE,
@@ -430,6 +437,8 @@ export async function POST(
         .from("partner_payout_profiles")
         .update({
           verification_status: "VERIFIED",
+          bank_verification_status: "MANUALLY_VERIFIED",
+          tax_verification_status: "MANUALLY_VERIFIED",
           tax_details_verified: true,
           verification_notes: body.notes.trim(),
           verified_by: session.userId,

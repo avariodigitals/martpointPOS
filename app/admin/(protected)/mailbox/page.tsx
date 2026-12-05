@@ -297,7 +297,19 @@ export default function MailboxPage() {
   }
 
   const send = async () => {
-    if (!selectedMailbox || !to.trim() || !subject.trim() || !htmlToText(body).trim()) return
+    if (!selectedMailbox) return
+    if (!to.trim()) {
+      toast({ title: "Add a recipient", description: "Enter at least one email address in the To field.", variant: "error" })
+      return
+    }
+    if (!subject.trim()) {
+      toast({ title: "Add a subject", description: "Enter a subject before sending this email.", variant: "error" })
+      return
+    }
+    if (!htmlToText(body).trim()) {
+      toast({ title: "Write your message", description: "Add a message before sending this email.", variant: "error" })
+      return
+    }
     if (draftTimerRef.current) { window.clearTimeout(draftTimerRef.current); draftTimerRef.current = null }
     setSending(true); setNotice("")
     try {

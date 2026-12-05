@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { BankAccountFields } from "@/components/partners/bank-account-fields"
 import { Landmark, Loader2 } from "lucide-react"
 
 type Account = {
@@ -38,7 +39,7 @@ export function PayoutDetailsPanel() {
   const [requests, setRequests] = useState<ChangeRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [openForm, setOpenForm] = useState(false)
-  const [form, setForm] = useState({ newBankName: "", newAccountNumber: "", newAccountName: "", reason: "" })
+  const [form, setForm] = useState({ newBankCode: "", newBankName: "", newAccountNumber: "", newAccountName: "", reason: "" })
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: "error" | "ok"; text: string } | null>(null)
 
@@ -53,7 +54,8 @@ export function PayoutDetailsPanel() {
   }, [])
 
   useEffect(() => {
-    void load()
+    const timer = window.setTimeout(() => { void load() }, 0)
+    return () => window.clearTimeout(timer)
   }, [load])
 
   async function submit() {
@@ -71,7 +73,7 @@ export function PayoutDetailsPanel() {
         return
       }
       setOpenForm(false)
-      setForm({ newBankName: "", newAccountNumber: "", newAccountName: "", reason: "" })
+      setForm({ newBankCode: "", newBankName: "", newAccountNumber: "", newAccountName: "", reason: "" })
       setMessage({ tone: "ok", text: "Sent. MartPoint Finance will verify the new account with you before any payout uses it." })
       await load()
     } finally {
@@ -146,18 +148,7 @@ export function PayoutDetailsPanel() {
               MartPoint verifies a new account with you directly and needs two internal approvals before payouts move. Your
               current account stays in force until then.
             </p>
-            <label className="block text-xs">
-              New bank name
-              <input className={`${inputCls} mt-1`} value={form.newBankName} onChange={(e) => setForm({ ...form, newBankName: e.target.value })} />
-            </label>
-            <label className="block text-xs">
-              New account number
-              <input className={`${inputCls} mt-1`} inputMode="numeric" value={form.newAccountNumber} onChange={(e) => setForm({ ...form, newAccountNumber: e.target.value })} />
-            </label>
-            <label className="block text-xs">
-              Account holder name (as it appears on the statement)
-              <input className={`${inputCls} mt-1`} value={form.newAccountName} onChange={(e) => setForm({ ...form, newAccountName: e.target.value })} />
-            </label>
+            <BankAccountFields value={{ bankCode: form.newBankCode, bankName: form.newBankName, accountNumber: form.newAccountNumber, accountName: form.newAccountName }} onChange={v => setForm(p => ({ ...p, newBankCode: v.bankCode, newBankName: v.bankName, newAccountNumber: v.accountNumber, newAccountName: v.accountName }))} />
             <label className="block text-xs">
               Why is the account changing?
               <textarea rows={2} className={`${inputCls} mt-1`} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />

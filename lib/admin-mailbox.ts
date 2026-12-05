@@ -9,6 +9,7 @@ import { fileInboundPartnerEmail } from "@/lib/partner-emails-inbound"
 import { fileInboundCreatorEmail } from "@/lib/creator-emails-inbound"
 import { fileInboundSupportEmail } from "@/lib/support-email-inbound"
 import { syncCrmCorrespondenceToMailbox } from "@/lib/admin-mailbox-correspondence"
+import { mailboxAttachmentStorageName } from "@/lib/mailbox-attachments"
 
 export type MailboxConfig = {
   id: string
@@ -174,7 +175,7 @@ export async function importMailboxMessage(mailbox: MailboxConfig, parsed: Recor
   for (const [index, attachment] of parsedAttachments.entries()) {
     if (!attachment.content?.length) continue
     const filename = String(attachment.filename || "attachment").replace(/[\\/\0]/g, "_").slice(0, 180)
-    const storagePath = `${mailbox.id}/${messageKey}/${index}-${filename}`
+    const storagePath = `${mailbox.id}/${messageKey}/${index}-${mailboxAttachmentStorageName(filename)}`
     const uploaded = await supabase.storage.from("admin-mailbox-attachments").upload(storagePath, attachment.content, { contentType: attachment.contentType || "application/octet-stream", upsert: false })
     if (uploaded.error) throw new Error(`Could not save attachment ${filename}: ${uploaded.error.message}`)
     attachments.push({ id: String(index), filename, contentType: attachment.contentType || "application/octet-stream", size: attachment.size || attachment.content.length, storagePath })

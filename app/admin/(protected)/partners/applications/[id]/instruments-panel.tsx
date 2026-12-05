@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { BankAccountFields } from "@/components/partners/bank-account-fields"
 import { Loader2, ShieldCheck, FileSignature, ListChecks, Landmark, BadgeCheck } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -28,6 +29,8 @@ type Schedule = Status & {
 }
 type Profile = {
   bankName: string
+  bankVerificationStatus?: string
+  taxVerificationStatus?: string
   accountName: string
   accountLast4: string
   taxReference: string
@@ -38,6 +41,7 @@ type Profile = {
 } | null
 
 type Detail = {
+  submittedBankDetails?: Record<string, string> | null
   isReferral: boolean
   application: Record<string, unknown>
   partner: Record<string, unknown> | null
@@ -132,7 +136,7 @@ export function InstrumentsPanel({ applicationId, onReadinessChange }: { applica
   const [preview, setPreview] = useState<{ url: string; type: "agreement" | "schedule" } | null>(null)
 
   const [terms, setTerms] = useState({ firstYear: "10", renewal: "5", protection: "90", holding: "30", payout: "14", split: "", justification: "" })
-  const [profile, setProfile] = useState({ bankName: "", accountNumber: "", accountName: "", contactName: "", contactEmail: "", contactPhone: "", taxReference: "" })
+  const [profile, setProfile] = useState({ bankCode: "", bankName: "", accountNumber: "", accountName: "", contactName: "", contactEmail: "", contactPhone: "", taxReference: "" })
   const [verifyNotes, setVerifyNotes] = useState("")
 
   const load = useCallback(async () => {
@@ -156,7 +160,10 @@ export function InstrumentsPanel({ applicationId, onReadinessChange }: { applica
       }))
       setProfile((p) => ({
         ...p,
-        accountName: json.payoutProfile?.accountName || p.accountName,
+        bankCode: json.submittedBankDetails?.bankCode || p.bankCode,
+        bankName: json.submittedBankDetails?.bankName || p.bankName,
+        accountNumber: json.submittedBankDetails?.accountNumber || p.accountNumber,
+        accountName: json.payoutProfile?.accountName || json.submittedBankDetails?.accountName || p.accountName,
         contactEmail: json.payoutProfile?.contactEmail || p.contactEmail,
         taxReference: json.payoutProfile?.taxReference || p.taxReference,
       }))
@@ -441,11 +448,10 @@ export function InstrumentsPanel({ applicationId, onReadinessChange }: { applica
             <p className="text-sm text-muted-foreground">No payout profile recorded.</p>
           )}
 
+          {detail.payoutProfile && <p className="text-xs text-muted-foreground">Bank identity: {detail.payoutProfile.bankVerificationStatus || "PENDING"} · Tax identity: {detail.payoutProfile.taxVerificationStatus || "PENDING"}</p>}
           {detail.can.bankApprove && detail.payoutProfile?.verificationStatus !== "VERIFIED" && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input label="Bank name" value={profile.bankName} onChange={(v) => setProfile({ ...profile, bankName: v })} />
-              <Input label="Account number" value={profile.accountNumber} onChange={(v) => setProfile({ ...profile, accountNumber: v })} />
-              <Input label="Account name" value={profile.accountName} onChange={(v) => setProfile({ ...profile, accountName: v })} />
+              <div className="sm:col-span-2"><BankAccountFields value={profile} onChange={value => setProfile(p => ({ ...p, ...value }))} /></div>
               <Input label="Tax reference" value={profile.taxReference} onChange={(v) => setProfile({ ...profile, taxReference: v })} />
               <Input label="Payout contact name" value={profile.contactName} onChange={(v) => setProfile({ ...profile, contactName: v })} />
               <Input label="Payout contact email" value={profile.contactEmail} onChange={(v) => setProfile({ ...profile, contactEmail: v })} />

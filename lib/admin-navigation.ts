@@ -98,6 +98,7 @@ export const adminNavItems: AdminNavItem[] = [
   { href: "/admin/communications/whatsapp", label: "WhatsApp", icon: MessageCircle, page: "marketing", section: "Communications", permissions: ["leads"] },
   { href: "/admin/communications/automation", label: "Automation", icon: Workflow, page: "marketing", section: "Communications", permissions: ["leads"] },
   { href: "/admin/blog", label: "Blog", icon: FileText, page: "blog", section: "Content & Website" },
+  { href: "/admin/product-updates", label: "Product Updates", icon: Megaphone, page: "blog", section: "Content & Website" },
   { href: "/admin/faqs", label: "FAQs", icon: HelpCircle, page: "faqs", section: "Content & Website" },
   { href: "/admin/brochure", label: "Brochure", icon: BookOpen, page: "partners", section: "Content & Website" },
   { href: "/admin/seo", label: "SEO", icon: Search, page: "seo", section: "Content & Website" },

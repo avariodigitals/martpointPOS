@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { BankAccountFields } from "@/components/partners/bank-account-fields"
 import { Loader2, Upload, FileText, CheckCircle, AlertCircle } from "lucide-react"
 
 interface DocInfo {
@@ -19,20 +20,16 @@ function UploadComplianceContent() {
   const searchParams = useSearchParams()
   const token = searchParams.get("token")
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(Boolean(token))
+  const [error, setError] = useState(token ? "" : "Upload link is missing.")
   const [doc, setDoc] = useState<DocInfo | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [done, setDone] = useState(false)
-  const [bankDetails, setBankDetails] = useState({ bankName: "", accountName: "", accountNumber: "" })
+  const [bankDetails, setBankDetails] = useState({ taxReference: "", bankCode: "", bankName: "", accountName: "", accountNumber: "" })
 
   useEffect(() => {
-    if (!token) {
-      setError("Upload link is missing.")
-      setLoading(false)
-      return
-    }
+    if (!token) return
 
     fetch(`/api/partners/compliance-upload?token=${encodeURIComponent(token)}`)
       .then(async (res) => {
@@ -86,7 +83,7 @@ function UploadComplianceContent() {
         <CardContent>
           {loading ? (
             <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-          ) : error ? (
+          ) : error && !doc ? (
             <div className="flex items-start gap-2 rounded-md bg-red-50 p-3 text-sm text-red-700">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
               <span>{error}</span>
@@ -99,14 +96,15 @@ function UploadComplianceContent() {
             </div>
           ) : doc ? (
             <form onSubmit={submit} className="space-y-4">
+              {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
               <div className="rounded-md bg-muted/50 p-3 text-sm space-y-1">
                 <p><span className="text-muted-foreground">Application reference:</span> {doc.reference}</p>
                 <p><span className="text-muted-foreground">Document requested:</span> {doc.document_type}</p>
               </div>
               {doc.isBankDetails ? <div className="space-y-3">
-                <label className="block text-sm font-medium">Bank name<input required minLength={2} maxLength={120} value={bankDetails.bankName} onChange={(e) => setBankDetails((v) => ({ ...v, bankName: e.target.value }))} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" /></label>
-                <label className="block text-sm font-medium">Account holder name<input required minLength={2} maxLength={160} value={bankDetails.accountName} onChange={(e) => setBankDetails((v) => ({ ...v, accountName: e.target.value }))} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" /></label>
-                <label className="block text-sm font-medium">Account number<input required inputMode="numeric" autoComplete="off" minLength={9} maxLength={20} value={bankDetails.accountNumber} onChange={(e) => setBankDetails((v) => ({ ...v, accountNumber: e.target.value.replace(/[^\d ]/g, "") }))} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" /></label>
+                <BankAccountFields value={bankDetails} onChange={value => setBankDetails(p => ({ ...p, ...value }))} token={token || undefined} />
+                <label className="block text-sm font-medium">Tax Identification Number (TIN)<input maxLength={80} value={bankDetails.taxReference} onChange={e => setBankDetails(p => ({ ...p, taxReference: e.target.value }))} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" placeholder="Enter the TIN issued to this registered business" /></label>
+                <p className="text-xs text-muted-foreground">Your TIN is checked against your registered business name and CAC number. Missing or unsupported details require Finance review.</p>
                 <p className="text-xs text-muted-foreground">Submit the details as text. No bank document upload is required.</p>
               </div> : <div>
                 <label className="block text-sm font-medium mb-1">Upload file</label>

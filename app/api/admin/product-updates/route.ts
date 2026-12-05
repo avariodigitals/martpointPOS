@@ -89,19 +89,20 @@ function refreshPage() {
 
 export async function GET() {
   if (!await isAdminAuthenticated()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  if (!isSupabaseConfigured()) return NextResponse.json({ updates: defaultProductUpdates, settings: defaultProductUpdatesSettings })
+  if (!isSupabaseConfigured()) return NextResponse.json({ updates: defaultProductUpdates, settings: defaultProductUpdatesSettings, requests: [] })
 
-  const [{ data: rows, error }, { data: settingsRow }] = await Promise.all([
+  const [{ data: rows, error }, { data: settingsRow }, { data: requests, error: requestsError }] = await Promise.all([
     supabase.from("product_updates").select("*").order("published_at", { ascending: false }).order("sort_order", { ascending: true }),
     supabase.from("product_updates_settings").select("content").eq("id", 1).maybeSingle(),
+    supabase.from("product_update_requests").select("id,name,email,business_name,title,description,status,created_at,reviewed_at").order("created_at", { ascending: false }),
   ])
-  if (error) {
-    console.error("[Product Updates GET]", error)
-    return NextResponse.json({ error: "Could not load product updates. Apply migration 236 first." }, { status: 500 })
+  if (error || requestsError) {
+    console.error("[Product Updates GET]", error || requestsError)
+    return NextResponse.json({ error: "Could not load product updates or requests. Apply migrations 236 and 237 first." }, { status: 500 })
   }
   const updates = rows?.length ? rows.map((row) => mapUpdate(row)) : defaultProductUpdates
   const settings = { ...defaultProductUpdatesSettings, ...((settingsRow?.content || {}) as Partial<ProductUpdatesSettings>) }
-  return NextResponse.json({ updates, settings })
+  return NextResponse.json({ updates, settings, requests: requests || [] })
 }
 
 export async function PUT(request: Request) {

@@ -60,6 +60,8 @@ export interface EmailMessage {
   headers?: Record<string, string>
   /** Skip the automatic MartPoint branding wrap (rarely needed). */
   skipBranding?: boolean
+  /** Additional safe correlation data for the outbound email log. */
+  logMetadata?: Record<string, unknown>
 }
 
 export interface SmtpSettings {
@@ -370,6 +372,7 @@ export async function sendEmail(message: EmailMessage): Promise<boolean> {
     status: "pending",
     provider,
     metadata: {
+      ...(message.logMetadata || {}),
       html: !!message.html,
       route: message.route || null,
       cc: ccList.length ? ccList.join(", ") : null,

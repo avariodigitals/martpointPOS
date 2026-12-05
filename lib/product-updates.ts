@@ -28,7 +28,18 @@ export interface ProductUpdatesSettings {
   ctaTitle: string
   ctaDescription: string
   ctaLabel: string
-  ctaUrl: string
+}
+
+export interface ProductUpdateRequest {
+  id: string
+  name: string
+  email: string
+  businessName: string
+  title: string
+  description: string
+  status: "pending" | "approved" | "rejected"
+  createdAt: string
+  reviewedAt: string | null
 }
 
 export const defaultProductUpdatesSettings: ProductUpdatesSettings = {
@@ -46,7 +57,6 @@ export const defaultProductUpdatesSettings: ProductUpdatesSettings = {
   ctaTitle: "Have an idea for MartPoint?",
   ctaDescription: "Tell us what would make your day easier. Your feedback helps shape what we build next.",
   ctaLabel: "Talk to our team",
-  ctaUrl: "https://wa.me/+2348037978230?text=Hi%2C%20I%20have%20an%20idea%20for%20MartPoint",
 }
 
 export const defaultProductUpdates: ProductUpdate[] = [

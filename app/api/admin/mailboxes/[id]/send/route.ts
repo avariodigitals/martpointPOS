@@ -4,17 +4,16 @@ import { authorizeAdmin, getUserById } from "@/lib/admin-auth"
 import { canAccessMailbox, getMailbox } from "@/lib/admin-mailbox"
 import { supabase } from "@/lib/supabase"
 import { sendEmail } from "@/lib/email"
-import { appendSignatureToHtml, buildSignatureHtml, htmlToText, normalizeCompanySignatureContacts, textToHtml } from "@/lib/email-html"
-import { sanitizeSupportHtml } from "@/lib/support-html"
-import { readSettings } from "@/lib/settings"
-import { getProfileSignatureScale, normalizeMartPointSignatureAssets, prepareProfileSignatureHtml } from "@/lib/email-signature"
 import { resolveUniqueLeadIdByAddress } from "@/lib/lead-emails-inbound"
 import { mailboxAttachmentStorageName } from "@/lib/mailbox-attachments"
+import { buildMailboxEmailContent } from "@/lib/admin-mailbox-email"
 
 export const dynamic = "force-dynamic"
 
 const schema = z.object({
-  threadId: z.uuid().optional(),
+  // Older saved drafts can contain a stale thread reference. Sending those as
+  // a new conversation is safer than blocking the message on that reference.
+  threadId: z.string().nullable().optional(),
   to: z.array(z.email()).min(1).max(50),
   cc: z.array(z.email()).max(50).default([]),
   bcc: z.array(z.email()).max(50).default([]),
@@ -22,7 +21,7 @@ const schema = z.object({
   bodyHtml: z.string().max(200_000),
   attachments: z.array(z.object({ filename: z.string().trim().min(1).max(180), contentType: z.string().max(120).default("application/octet-stream"), content: z.string().min(1) })).max(10).default([]),
   replyToMessageId: z.uuid().optional(),
-  requestId: z.uuid(),
+  requestId: z.string().optional(),
 })
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -43,24 +42,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (fields.has("subject")) return NextResponse.json({ error: "Add a subject before sending." }, { status: 400 })
       if (fields.has("bodyHtml")) return NextResponse.json({ error: "Write a message before sending." }, { status: 400 })
       if (fields.has("attachments")) return NextResponse.json({ error: "One or more attachments are invalid. Remove them and attach the files again." }, { status: 400 })
-      if (fields.has("threadId") || fields.has("requestId")) return NextResponse.json({ error: "This draft could not be sent. Reopen the composer and try again." }, { status: 400 })
+      if (fields.has("threadId")) return NextResponse.json({ error: "This draft has an invalid conversation link. Reopen it from Drafts and try again." }, { status: 400 })
       return NextResponse.json({ error: "Some email details are missing or invalid. Check the recipient, subject, and message, then try again." }, { status: 400 })
     }
-    const payload = parsed.data
-    const bodyHtml = sanitizeSupportHtml(payload.bodyHtml)
-    const bodyText = htmlToText(bodyHtml)
+    const requestId = z.uuid().safeParse(parsed.data.requestId)
+    const normalizedThreadId = parsed.data.threadId && z.uuid().safeParse(parsed.data.threadId).success
+      ? parsed.data.threadId
+      : undefined
+    const payload = {
+      ...parsed.data,
+      threadId: normalizedThreadId,
+      // Preserve a valid client key for retries; tolerate older clients that
+      // omitted it or sent a non-UUID value.
+      requestId: requestId.success ? requestId.data : crypto.randomUUID(),
+    }
+    const { html: sentHtml, text: sentText, bodyText } = await buildMailboxEmailContent(mailbox, payload.bodyHtml)
     if (!bodyText.trim()) return NextResponse.json({ error: "Write a message before sending." }, { status: 400 })
-    const storedSignature = normalizeCompanySignatureContacts(normalizeMartPointSignatureAssets(String(mailbox.signature_html || "")))
-    const signatureHtml = mailbox.signature_format === "plain" ? textToHtml(storedSignature) : sanitizeSupportHtml(storedSignature)
-    const globalSettings = await readSettings()
-    const emailSettings = (globalSettings?.email || {}) as Record<string, unknown>
-    const scaledSignatureHtml = mailbox.signature_format === "html"
-      ? prepareProfileSignatureHtml(signatureHtml, getProfileSignatureScale(emailSettings.profileSignatureScale))
-      : signatureHtml
-    const signatureText = mailbox.signature_format === "plain" ? storedSignature.trim() : htmlToText(scaledSignatureHtml)
-    const signatureBlock = signatureText ? buildSignatureHtml(scaledSignatureHtml, "") : ""
-    const sentHtml = appendSignatureToHtml(bodyHtml, signatureBlock)
-    const sentText = `${bodyText}${signatureText ? `\n\n--\n${signatureText}` : ""}`
     const totalAttachmentBytes = payload.attachments.reduce((total, item) => total + Math.floor(item.content.length * 0.75), 0)
     if (totalAttachmentBytes > 15 * 1024 * 1024) return NextResponse.json({ error: "Attachments must total 15 MB or less." }, { status: 413 })
     const existing = await supabase.from("admin_mailbox_messages").select("id,thread_id,send_status").eq("mailbox_id", id).eq("client_request_id", payload.requestId).maybeSingle()
@@ -155,6 +152,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       from: `${user.name || user.username} <${user.email}>`,
       replyTo: mailbox.email,
       skipBranding: true,
+      logMetadata: { mailbox_message_id: message.id },
       headers: {
         "Message-ID": messageId,
         ...(parent?.message_id ? {
@@ -175,7 +173,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         updated_at: new Date().toISOString(),
       }).eq("id", threadId),
     ])
-    if (!sent) return NextResponse.json({ error: "Resend could not send this message. It is saved in the conversation as failed." }, { status: 502 })
+    if (!sent) {
+      const { data: failureLog } = await supabase.from("email_logs")
+        .select("error_message")
+        .contains("metadata", { mailbox_message_id: message.id })
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      const reason = String(failureLog?.error_message || "Email provider rejected the send.")
+      const errorMessage = reason.includes("not configured")
+        ? "Outgoing email is not configured. Ask an Admin to check Admin → Settings → Email. The draft is saved as failed."
+        : `The email provider did not accept this message (${reason}). The draft is saved as failed; check Admin → Settings → Email Logs for details.`
+      return NextResponse.json({ error: errorMessage }, { status: 502 })
+    }
     await supabase.from("admin_mailbox_thread_state").upsert({ thread_id: threadId, user_id: session.userId, is_read: true }, { onConflict: "thread_id,user_id" })
     let historyWarning: string | null = null
     if (leadId) {

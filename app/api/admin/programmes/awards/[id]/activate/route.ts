@@ -4,6 +4,7 @@ import { authorizeAdmin } from "@/lib/admin-auth"
 import { isSupabaseConfigured, supabase } from "@/lib/supabase"
 import { waiveSubscription } from "@/lib/finance-commercial"
 import { notifyAllAdmins } from "@/lib/admin-notifications"
+import { requiredMerchantDocuments, type MerchantActivityKey } from "@/lib/merchant-verification"
 
 export const dynamic = "force-dynamic"
 type Context = { params: Promise<{ id: string }> }
@@ -23,10 +24,45 @@ export async function POST(request: Request, context: Context) {
   if (current.status !== "ACCEPTED") return NextResponse.json({ error: "Only accepted offers can be activated." }, { status: 409 })
   if (current.activation_deadline_at && new Date(current.activation_deadline_at).getTime() < Date.now() && !body.data.reason?.trim()) return NextResponse.json({ error: "Activation is past the agreed deadline. Enter an override reason to continue." }, { status: 409 })
 
+  // Sponsored activations bypass the normal onboarding completion path, so
+  // verify the same affirmative merchant consent before creating a licence.
+  let consentBusinessId = current.business_id as string | null
+  if (!consentBusinessId) {
+    const { data: application } = await supabase.from("business_growth_applications").select("email,lead_id").eq("id", current.application_id).maybeSingle()
+    if (application?.email) {
+      const { data: existingBusiness } = await supabase.from("businesses").select("id").eq("source_lead_id", application.lead_id).maybeSingle()
+      consentBusinessId = existingBusiness?.id || null
+    }
+  }
+  if (consentBusinessId) {
+    const { data: consent, error: consentError } = await supabase.from("businesses")
+      .select("merchant_policies_accepted_at,merchant_terms_version,merchant_acceptable_use_version")
+      .eq("id", consentBusinessId).maybeSingle()
+    if (consentError) return NextResponse.json({ error: "Could not verify merchant policy acceptance." }, { status: 503 })
+    if (!consent?.merchant_policies_accepted_at || !consent.merchant_terms_version || !consent.merchant_acceptable_use_version) {
+      return NextResponse.json({ error: "Complete the business onboarding portal and accept the Terms of Service and Merchant Acceptable Use Policy before activation." }, { status: 409 })
+    }
+  }
+
   try {
     const { data, error } = await supabase.rpc("prepare_business_growth_activation", { p_award_id: id, p_actor: session!.userId })
     if (error || !data?.[0]) throw new Error(error?.message || "Activation could not be prepared")
     const prepared = data[0] as { business_id: string; subscription_id: string; already_prepared: boolean }
+    const { data: preparedConsent, error: preparedConsentError } = await supabase.from("businesses")
+      .select("merchant_policies_accepted_at,merchant_terms_version,merchant_acceptable_use_version")
+      .eq("id", prepared.business_id).maybeSingle()
+    if (preparedConsentError) return NextResponse.json({ error: "Could not verify merchant policy acceptance." }, { status: 503 })
+    if (!preparedConsent?.merchant_policies_accepted_at || !preparedConsent.merchant_terms_version || !preparedConsent.merchant_acceptable_use_version) {
+      return NextResponse.json({ error: "The business record is ready for onboarding. Send the business its onboarding portal link, collect the required documents and policy acceptance, then retry activation." }, { status: 409 })
+    }
+    const { data: preparedBusiness } = await supabase.from("businesses").select("merchant_business_activities").eq("id", prepared.business_id).maybeSingle()
+    const { data: verificationRows, error: verificationError } = await supabase.from("business_verification_documents").select("document_key").eq("business_id", prepared.business_id).neq("status", "rejected")
+    if (verificationError) return NextResponse.json({ error: "Could not verify required business documents." }, { status: 503 })
+    const presentDocuments = new Set((verificationRows || []).map((row) => row.document_key))
+    const activities = (preparedBusiness?.merchant_business_activities || {}) as Partial<Record<MerchantActivityKey, boolean>>
+    if (requiredMerchantDocuments(activities).some((key) => !presentDocuments.has(key))) {
+      return NextResponse.json({ error: "The business must upload its required identity and sector compliance documents in the onboarding portal before activation." }, { status: 409 })
+    }
     if (prepared.already_prepared) {
       const ageMs = Date.now() - new Date(current.updated_at).getTime()
       if (ageMs < 10 * 60_000) return NextResponse.json({ error: "Activation is already in progress. Please retry in a few minutes if it does not complete." }, { status: 409 })

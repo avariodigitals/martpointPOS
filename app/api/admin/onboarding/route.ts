@@ -8,6 +8,7 @@ import { sendEmail, REPLY_TO } from "@/lib/email"
 import { renderEmailTemplate, brandedEmailHtml, escapeHtml } from "@/lib/email-templates"
 import { auditContextFromSession } from "@/lib/audit"
 import { initiateOnboarding } from "@/lib/businesses"
+import { requiredMerchantDocuments, type MerchantActivityKey } from "@/lib/merchant-verification"
 
 /* ─── Types ─── */
 interface OnboardingRecord {
@@ -359,6 +360,37 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Supabase not configured" }, { status: 500 })
     }
 
+    if (status === "Completed") {
+      const { data: onboardingRecord, error: onboardingLookupError } = await supabase
+        .from("onboarding")
+        .select("business_id,lead_id")
+        .eq("id", id)
+        .maybeSingle()
+      if (onboardingLookupError || !onboardingRecord) {
+        return NextResponse.json({ error: "Could not verify the business consent record." }, { status: 503 })
+      }
+      let consentQuery = supabase.from("businesses").select("id,merchant_policies_accepted_at,merchant_terms_version,merchant_acceptable_use_version,merchant_business_activities")
+      if (onboardingRecord.business_id) consentQuery = consentQuery.eq("id", onboardingRecord.business_id)
+      else consentQuery = consentQuery.eq("source_lead_id", onboardingRecord.lead_id)
+      const { data: consentBusiness, error: consentError } = await consentQuery.maybeSingle()
+      if (consentError || !consentBusiness) {
+        return NextResponse.json({ error: "Could not verify the business consent record." }, { status: 503 })
+      }
+      if (!consentBusiness.merchant_policies_accepted_at || !consentBusiness.merchant_terms_version || !consentBusiness.merchant_acceptable_use_version) {
+        return NextResponse.json({ error: "The business must accept the Terms of Service and Merchant Acceptable Use Policy in its onboarding portal before activation." }, { status: 409 })
+      }
+      const activities = (consentBusiness.merchant_business_activities || {}) as Partial<Record<MerchantActivityKey, boolean>>
+      const { data: verificationRows, error: verificationError } = await supabase.from("business_verification_documents")
+        .select("document_key")
+        .eq("business_id", consentBusiness.id)
+        .neq("status", "rejected")
+      if (verificationError) return NextResponse.json({ error: "Could not verify required business documents." }, { status: 503 })
+      const present = new Set((verificationRows || []).map((row) => row.document_key))
+      if (requiredMerchantDocuments(activities).some((key) => !present.has(key))) {
+        return NextResponse.json({ error: "The business must upload its required identity and sector compliance documents in the onboarding portal before activation." }, { status: 409 })
+      }
+    }
+
     if (resendForm) {
       const { data: rec, error: recErr } = await supabase
         .from("onboarding")
@@ -419,8 +451,11 @@ export async function PUT(request: Request) {
     }
 
     // Sync linked business status to the onboarding record lifecycle
-    if (status && isSupabaseConfigured() && data.lead_id) {
-      const { data: linked } = await supabase.from("businesses").select("id, status").eq("source_lead_id", data.lead_id).single()
+    if (status && isSupabaseConfigured() && (data.lead_id || data.business_id)) {
+      const businessQuery = supabase.from("businesses").select("id, status")
+      const { data: linked } = data.business_id
+        ? await businessQuery.eq("id", data.business_id).maybeSingle()
+        : await businessQuery.eq("source_lead_id", data.lead_id).maybeSingle()
       if (linked?.id) {
         const businessUpdate: Record<string, unknown> = { updated_at: new Date().toISOString() }
         if (status === "Completed") {

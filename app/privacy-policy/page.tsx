@@ -22,7 +22,7 @@ export default function PrivacyPolicyPage() {
               Privacy Policy
             </h1>
             <p className="text-muted-foreground mb-12">
-              Last updated: June 24, 2026
+              Last updated: December 6, 2026
             </p>
 
             <div className="prose prose-slate max-w-none space-y-8">
@@ -43,6 +43,7 @@ export default function PrivacyPolicyPage() {
                   <li><strong>Usage Data:</strong> Information our servers automatically collect when you access our website or software, including browser type, operating system, access times, pages viewed, and the referring URL.</li>
                   <li><strong>Device Data:</strong> Information about the device you use to access our services, including device type, unique device identifiers, and mobile network information.</li>
                   <li><strong>Transaction Data:</strong> Records of products or services you purchase from us, including billing and payment details.</li>
+                  <li><strong>Merchant verification documents:</strong> Where a business applies to use MartPoint, we may collect NIN identity evidence for its owner or authorised representative, CAC registration records, proof of business address, and tax or sector-specific licences such as NAFDAC, PCN or SON evidence when relevant to the business activities it declares. Barcode or GS1 evidence is optional. Do not submit a NIN number in a text field.</li>
                 </ul>
               </div>
 
@@ -60,6 +61,7 @@ export default function PrivacyPolicyPage() {
                   <li>Personalize and improve our services and deliver relevant content</li>
                   <li>Detect, prevent, and address fraud, security, or technical issues</li>
                   <li>Comply with legal obligations and enforce our terms</li>
+                  <li>Verify a Merchant's identity, business registration and applicable regulatory authorisations, and respond to fraud, safety, regulatory or payment disputes</li>
                 </ul>
               </div>
 
@@ -77,6 +79,7 @@ export default function PrivacyPolicyPage() {
                 </p>
                 <ul className="list-disc pl-5 space-y-2 text-muted-foreground">
                   <li><strong>Service Providers:</strong> We may share your information with third-party vendors, consultants, and other service providers who need access to such information to carry out work on our behalf.</li>
+                  <li><strong>Merchant verification:</strong> Business identity and compliance documents are accessible to authorised MartPoint onboarding and compliance staff and may be processed by our secure document-storage providers. We disclose them to authorities or other parties only where needed to verify a submitted licence, comply with law, protect users or resolve a substantiated dispute.</li>
                   <li><strong>Legal Requirements:</strong> We may disclose your information if required to do so by law or in response to valid requests by public authorities.</li>
                   <li><strong>Business Transfers:</strong> In connection with any merger, sale of company assets, financing, or acquisition of all or a portion of our business.</li>
                   <li><strong>With Your Consent:</strong> We may share your information for any other purpose disclosed by us when you provide the information.</li>
@@ -111,7 +114,7 @@ export default function PrivacyPolicyPage() {
               <div>
                 <h2 className="text-xl font-semibold text-foreground mb-3">8. Data Retention</h2>
                 <p className="text-muted-foreground leading-relaxed">
-                  We will retain your personal information only for as long as is necessary for the purposes set out in this Privacy Policy. We will retain and use your information to the extent necessary to comply with our legal obligations, resolve disputes, and enforce our policies.
+                  We retain personal information and merchant verification documents only as long as needed for the purposes set out in this Privacy Policy, including the merchant relationship, compliance checks, fraud prevention and dispute handling. We may retain records longer where law requires it or where they are needed to establish, exercise or defend legal claims. When no longer needed, we will securely delete or de-identify them. You may contact us to ask about access, correction or deletion, subject to legal obligations and the need to maintain essential business records.
                 </p>
               </div>
 

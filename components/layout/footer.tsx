@@ -182,7 +182,7 @@ export async function Footer() {
               <p className="text-sm text-white/90">
                 &copy; {new Date().getFullYear()} MartPoint. All rights reserved.
               </p>
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {footerColumns.legal.links.map((link) => (
                   <Link
                     key={link.href}
@@ -225,7 +225,7 @@ export async function Footer() {
                 rel="noopener noreferrer"
                 className="underline hover:text-white transition-colors"
               >
-                MartPoint Solutions
+                MartPoint Solutions and Systems LTD
               </a>
               .
             </p>

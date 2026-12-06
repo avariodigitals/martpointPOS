@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react"
 import { useParams } from "next/navigation"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import {
   Loader2,
@@ -14,6 +15,7 @@ import {
   X,
 } from "lucide-react"
 import { getStoreSetupFields, type StoreSetupFieldType } from "@/lib/store-setup-templates"
+import { MERCHANT_ACTIVITIES, MERCHANT_VERIFICATION_DOCUMENTS, requiredMerchantDocuments, type MerchantActivityKey, type MerchantVerificationDocumentKey } from "@/lib/merchant-verification"
 
 interface OnboardingRecord {
   id: string
@@ -30,6 +32,8 @@ interface OnboardingRecord {
   clientResponses: Record<string, unknown>
   documents: Array<{ name: string; url: string; uploadedAt: string }>
   signatureUrl: string
+  verificationDocuments: Array<{ key: MerchantVerificationDocumentKey; name: string; submittedAt: string }>
+  businessActivities: Partial<Record<MerchantActivityKey, boolean>>
 }
 
 type FieldType = StoreSetupFieldType
@@ -84,6 +88,10 @@ export default function ClientOnboardingPage() {
 
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [policyAccepted, setPolicyAccepted] = useState(false)
+  const [businessActivities, setBusinessActivities] = useState<Partial<Record<MerchantActivityKey, boolean>>>({})
+  const [verificationUploads, setVerificationUploads] = useState<Partial<Record<MerchantVerificationDocumentKey, { name: string }>>>({})
+  const [verificationUploadingKey, setVerificationUploadingKey] = useState<MerchantVerificationDocumentKey | null>(null)
 
   // Store Setup template resolved from the business type on the record.
   const fields = useMemo(
@@ -98,6 +106,8 @@ export default function ClientOnboardingPage() {
       .then((data) => {
         if (data.record) {
           setRecord(data.record)
+          setBusinessActivities(data.record.businessActivities || {})
+          setVerificationUploads(Object.fromEntries((data.record.verificationDocuments || []).map((doc: { key: MerchantVerificationDocumentKey }) => [doc.key, { name: MERCHANT_VERIFICATION_DOCUMENTS[doc.key].label }])))
           if (data.record.clientResponses) {
             setResponses(data.record.clientResponses)
           }
@@ -187,6 +197,30 @@ export default function ClientOnboardingPage() {
     }
   }
 
+  const uploadVerificationDocument = async (key: MerchantVerificationDocumentKey, file: File | null) => {
+    if (!file) return
+    setUploadError("")
+    if (file.size > 15 * 1024 * 1024) {
+      setUploadError("Each verification document must be 15 MB or smaller.")
+      return
+    }
+    setVerificationUploadingKey(key)
+    try {
+      const form = new FormData()
+      form.append("onboardingId", String(id))
+      form.append("verificationDocumentKey", key)
+      form.append("file", file)
+      const response = await fetch("/api/onboarding/upload", { method: "POST", body: form })
+      const data = await response.json()
+      if (!response.ok || !data.success) throw new Error(data.error || "Could not upload this document")
+      setVerificationUploads((previous) => ({ ...previous, [key]: { name: MERCHANT_VERIFICATION_DOCUMENTS[key].label } }))
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Could not upload this document")
+    } finally {
+      setVerificationUploadingKey(null)
+    }
+  }
+
   const validate = (): string | null => {
     for (const q of fields) {
       if (q.type === "section" || !q.required) continue
@@ -203,10 +237,51 @@ export default function ClientOnboardingPage() {
         return `Please enter a valid email for: ${q.label}`
       }
     }
+    const missingDocuments = requiredMerchantDocuments(businessActivities).filter((key) => !verificationUploads[key])
+    if (missingDocuments.length) {
+      return `Please upload: ${missingDocuments.map((key) => MERCHANT_VERIFICATION_DOCUMENTS[key].label).join(", ")}`
+    }
     return null
   }
 
+  const visibleVerificationDocumentKeys: MerchantVerificationDocumentKey[] = [
+    "nin_identity", "cac_certificate", "business_address", "tax_id",
+    ...(businessActivities.regulated_products ? ["nafdac_certificate" as const] : []),
+    ...(businessActivities.pharmacy ? ["pcn_license" as const] : []),
+    ...(businessActivities.local_manufacturing ? ["son_mancap" as const] : []),
+    ...(businessActivities.importing_regulated_products ? ["soncap" as const] : []),
+    "gs1_barcode", "other_compliance",
+  ]
+
+  const renderVerificationDocument = (key: MerchantVerificationDocumentKey) => {
+    const document = MERCHANT_VERIFICATION_DOCUMENTS[key]
+    const required = requiredMerchantDocuments(businessActivities).includes(key)
+    const uploaded = verificationUploads[key]
+    return (
+      <div key={key} className="rounded-lg border border-border p-4">
+        <label className="block text-sm font-medium text-foreground mb-1.5">
+          {document.label} {required && <span className="text-red-500">*</span>}
+        </label>
+        <p className="mb-3 text-xs leading-relaxed text-muted-foreground">{document.hint}</p>
+        {uploaded ? (
+          <div className="flex items-center gap-2 text-sm text-green-700"><Check className="h-4 w-4" /><span>Uploaded: {uploaded.name}</span></div>
+        ) : verificationUploadingKey === key ? (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /><span>Uploading…</span></div>
+        ) : (
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground hover:bg-muted/50">
+            <Upload className="h-4 w-4" /> Upload document (PDF or image, max 15 MB)
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.heic" className="hidden" onChange={(event) => uploadVerificationDocument(key, event.target.files?.[0] || null)} />
+          </label>
+        )}
+      </div>
+    )
+  }
+
   const handleSubmit = async () => {
+    if (!policyAccepted) {
+      setError("Please accept the Terms of Service and Merchant Acceptable Use Policy to continue.")
+      return
+    }
     const validationError = validate()
     if (validationError) {
       setError(validationError)
@@ -252,8 +327,10 @@ export default function ClientOnboardingPage() {
               ? { driveUploads: Object.fromEntries(Object.entries(uploads).map(([k, v]) => [k, v.link || v.fileId])) }
               : {}),
             ...(documents.logo ? { logo: documents.logo.data } : {}),
+            businessActivities,
           },
           documents: allDocs,
+          policyAccepted,
         }),
       })
       const data = await res.json()
@@ -579,13 +656,58 @@ export default function ClientOnboardingPage() {
           ))}
         </div>
 
+        <div className="rounded-xl border border-border bg-card p-5 sm:p-6 md:p-8 space-y-5">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">Business identity and compliance documents</h2>
+            <p className="mt-1 text-sm text-muted-foreground">This is the final document step before policy acceptance. Upload clear copies; only documents relevant to your business activity are required.</p>
+          </div>
+          <div className="rounded-lg border border-blue-100 bg-blue-50 p-4 text-xs leading-relaxed text-blue-900">
+            We use these documents to verify the business and its applicable licences. NIN evidence is stored as a private business record and is available only to authorised MartPoint staff for verification and compliance review. See our <Link className="underline" href="/privacy-policy" target="_blank">Privacy Policy</Link>.
+          </div>
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-foreground">Which of these describe your business or products?</p>
+            {MERCHANT_ACTIVITIES.map((activity) => (
+              <label key={activity.key} className="flex items-start gap-3 rounded-lg border border-border p-3 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 shrink-0 rounded border-input accent-retail"
+                  checked={businessActivities[activity.key] === true}
+                  onChange={(event) => setBusinessActivities((previous) => ({ ...previous, [activity.key]: event.target.checked }))}
+                />
+                <span>{activity.label}</span>
+              </label>
+            ))}
+          </div>
+          {uploadError && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{uploadError}</div>}
+          <div className="grid grid-cols-1 gap-3">
+            {visibleVerificationDocumentKeys.map(renderVerificationDocument)}
+          </div>
+          <p className="text-xs text-muted-foreground">Requirements can vary by product and activity. NAFDAC, PCN and SON evidence is requested only when you select an applicable activity. Barcode evidence is optional and is not a regulatory licence.</p>
+        </div>
+
+        <label className="mb-5 flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-4 text-sm text-foreground">
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 rounded border-input accent-retail"
+            checked={policyAccepted}
+            onChange={(event) => setPolicyAccepted(event.target.checked)}
+            required
+          />
+          <span>
+            I have read and agree to MartPoint&apos;s{" "}
+            <Link className="text-retail underline" href="/terms-of-service" target="_blank">Terms of Service</Link>
+            {" and "}
+            <Link className="text-retail underline" href="/acceptable-use" target="_blank">Merchant Acceptable Use Policy</Link>.
+          </span>
+        </label>
+
         {/* Submit */}
         <Button
           size="lg"
           variant="retail"
           className="w-full"
           onClick={handleSubmit}
-          disabled={submitting}
+          disabled={submitting || !policyAccepted}
         >
           {submitting ? (
             <>

@@ -422,6 +422,20 @@ export async function uploadFileToFolder(
   }
 }
 
+/** Download a private Drive file through the server after an application route
+ * has checked the requesting administrator's business-level permissions. */
+export async function downloadDriveFile(fileId: string): Promise<{ body: ReadableStream<Uint8Array> | null; contentType: string }> {
+  if (!/^[a-zA-Z0-9_-]+$/.test(fileId)) throw new Error("Invalid Drive file id")
+  const token = await getAccessToken()
+  const settings = await getDriveSettings()
+  const url = new URL(`${DRIVE_API_BASE}/files/${encodeURIComponent(fileId)}`)
+  url.searchParams.set("alt", "media")
+  if (settings.sharedDriveId) url.searchParams.set("supportsAllDrives", "true")
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+  if (!response.ok) throw new Error(`Google Drive download failed (${response.status})`)
+  return { body: response.body, contentType: response.headers.get("content-type") || "application/octet-stream" }
+}
+
 /** Owner types accepted from an API caller, mapped from loose user input. */
 export function normalizeOwnerType(input: string | null | undefined): DriveOwnerType | null {
   const value = (input || "").trim().toLowerCase()

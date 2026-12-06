@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server"
+import { randomUUID } from "crypto"
 import { supabase, isSupabaseConfigured } from "@/lib/supabase"
+import { MERCHANT_VERIFICATION_DOCUMENTS, type MerchantVerificationDocumentKey } from "@/lib/merchant-verification"
 import {
   MAX_DRIVE_FILE_BYTES,
   MAX_DRIVE_UPLOAD_FILES,
@@ -39,6 +41,7 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData()
     const onboardingId = String(formData.get("onboardingId") || "").trim()
+    const verificationDocumentKey = String(formData.get("verificationDocumentKey") || "").trim()
 
     if (!onboardingId) {
       return NextResponse.json({ error: "onboardingId is required" }, { status: 400 })
@@ -101,6 +104,44 @@ export async function POST(request: Request) {
     for (const file of files) {
       const invalid = validateDriveFile({ type: file.type, size: file.size })
       if (invalid) return NextResponse.json({ error: `${file.name}: ${invalid}` }, { status: 400 })
+    }
+
+    if (verificationDocumentKey) {
+      if (!Object.prototype.hasOwnProperty.call(MERCHANT_VERIFICATION_DOCUMENTS, verificationDocumentKey)) {
+        return NextResponse.json({ error: "Unknown verification document type" }, { status: 400 })
+      }
+      if (files.length !== 1) return NextResponse.json({ error: "Upload one file for this document type at a time." }, { status: 400 })
+      if (ownerType !== "business") {
+        return NextResponse.json({ error: "Business verification documents can only be attached after the business record is linked." }, { status: 409 })
+      }
+
+      const file = files[0]
+      const folder = await ensureOwnerFolder("business", scopeSegment(ownerId))
+      const extension = file.name.match(/\.[a-zA-Z0-9]{1,8}$/)?.[0] || ""
+      const safeFileName = `${verificationDocumentKey}-${randomUUID()}${extension.toLowerCase()}`
+      const result = await uploadFileToFolder(folder.folderId, safeFileName, file.type, await file.arrayBuffer())
+      if (!result.ok || !result.fileId) return NextResponse.json({ error: result.error || "Document upload failed" }, { status: 502 })
+
+      const { error: saveError } = await supabase.from("business_verification_documents").upsert({
+        business_id: ownerId,
+        onboarding_id: record.id,
+        document_key: verificationDocumentKey as MerchantVerificationDocumentKey,
+        file_name: safeFileName,
+        mime_type: file.type,
+        size_bytes: file.size,
+        drive_file_id: result.fileId,
+        status: "submitted",
+        review_note: null,
+        submitted_at: new Date().toISOString(),
+        reviewed_at: null,
+        reviewed_by: null,
+      }, { onConflict: "onboarding_id,document_key" })
+      if (saveError) {
+        console.error("[onboarding verification document save]", saveError.message)
+        return NextResponse.json({ error: "The file uploaded but its submission record could not be saved. Please contact support before retrying." }, { status: 500 })
+      }
+      // Never return Drive IDs or direct links to the public onboarding page.
+      return NextResponse.json({ success: true, verificationDocumentKey })
     }
 
     const folder = await ensureOwnerFolder(ownerType, scopeSegment(ownerId))

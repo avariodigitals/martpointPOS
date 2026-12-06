@@ -18,6 +18,7 @@ export default async function BusinessDetailPage({
 
   // Linked onboarding records (by lead_id during transition, and business_id)
   let onboardingRecords: Array<Record<string, unknown>> = []
+  let verificationDocuments: Array<{ id: string; document_key: string; file_name: string; status: string; submitted_at: string }> = []
   if (isSupabaseConfigured()) {
     const leadId = business.sourceLeadId
     const { data: byLead } = leadId
@@ -28,6 +29,11 @@ export default async function BusinessDetailPage({
       .select("*")
       .eq("business_id", businessId)
     onboardingRecords = [...(byLead || []), ...(byBusiness || [])] as Array<Record<string, unknown>>
+    const { data: verificationRows } = await supabase.from("business_verification_documents")
+      .select("id,document_key,file_name,status,submitted_at")
+      .eq("business_id", businessId)
+      .order("submitted_at", { ascending: false })
+    verificationDocuments = (verificationRows || []) as typeof verificationDocuments
   }
 
   // Activity: audit logs for this business
@@ -114,6 +120,7 @@ export default async function BusinessDetailPage({
     <BusinessDetail
       business={business}
       onboardingRecords={onboardingRecords}
+      verificationDocuments={verificationDocuments}
       trainingSessions={trainingSessions}
       activity={activity}
       branches={branches}

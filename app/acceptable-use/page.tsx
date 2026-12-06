@@ -1,0 +1,23 @@
+export const revalidate = 86400
+import type { Metadata } from "next"
+import { Header } from "@/components/layout/header"
+import { Footer } from "@/components/layout/footer"
+
+export const metadata: Metadata = {
+  title: "Merchant Acceptable Use Policy",
+  description: "Rules for using MartPoint and operating a Merchant storefront responsibly.",
+  alternates: { canonical: "/acceptable-use" },
+}
+
+const rules = [
+  ["Use the Services lawfully", "Use MartPoint only for legitimate business activities and comply with applicable Nigerian laws, regulations, permits, tax obligations and consumer-protection requirements. Obtain and maintain any sector approvals required for your business, including NAFDAC or PCN approvals where applicable."],
+  ["List lawful and accurately described goods and services", "You may not offer stolen, counterfeit, deceptive, unsafe, prohibited or unlawfully restricted goods or services. Product names, descriptions, prices, stock, images, delivery terms and claims must be accurate and kept current. Do not make false medical, financial, safety or performance claims."],
+  ["Protect buyers and fulfil orders", "Clearly disclose your business identity, contact details, total prices, delivery fees, fulfilment times and material restrictions. Honour accepted orders, handle customer questions promptly, and maintain a fair process for cancellations, returns and refunds. You are responsible for resolving buyer complaints and chargebacks under the Refund & Dispute Policy."],
+  ["Use payments and customer data responsibly", "Use payment processors authorised for your business and do not collect or store payment credentials outside approved payment flows. Collect only customer information you need, give required privacy notices, secure it, limit access and use it only for the stated business purpose. Do not sell, expose or misuse personal data."],
+  ["Keep accounts and content secure", "Protect your passwords and staff access. Do not upload malware, attempt to bypass access controls, probe or disrupt MartPoint systems, scrape the Services, or interfere with another user's account or store. You must have rights to all content and personal data you upload."],
+  ["Do not misuse MartPoint", "Do not use the Services to spam, harass, threaten, defraud, impersonate, infringe intellectual property, evade legal restrictions, manipulate reviews or payments, or facilitate unlawful activity. Do not misrepresent MartPoint as the seller, fulfilment provider, regulator or guarantor of your products."],
+]
+
+export default function AcceptableUsePage() {
+  return <><Header /><main className="flex-1"><section className="w-full bg-background py-10 md:py-16 lg:py-20"><div className="container-martpoint mx-auto max-w-3xl"><h1 className="mb-4 text-3xl font-bold tracking-tight text-foreground md:text-4xl">Merchant Acceptable Use Policy</h1><p className="mb-10 text-muted-foreground">Last updated: December 6, 2026</p><div className="prose prose-slate max-w-none space-y-8"><p className="leading-relaxed text-muted-foreground">This policy applies to merchants and their authorised users who use MartPoint's software or operate a storefront powered by MartPoint. It supplements the <a className="text-retail underline" href="/terms-of-service">Terms of Service</a>. Merchants are responsible for their stores, products, customer relationships and compliance with applicable law.</p>{rules.map(([title, body], index) => <section key={title}><h2 className="mb-3 text-xl font-semibold text-foreground">{index + 1}. {title}</h2><p className="leading-relaxed text-muted-foreground">{body}</p></section>)}<section><h2 className="mb-3 text-xl font-semibold text-foreground">Enforcement</h2><p className="leading-relaxed text-muted-foreground">MartPoint may investigate a reported violation, request information or evidence, restrict listings or payouts, suspend access, or terminate a store or account where reasonably necessary to protect users, comply with law or enforce our policies. We may report suspected unlawful conduct to appropriate authorities. Contact <a className="text-retail underline" href="mailto:hello@martpoint.com.ng">hello@martpoint.com.ng</a> with questions or reports.</p></section><section><h2 className="mb-3 text-xl font-semibold text-foreground">Contact</h2><p className="leading-relaxed text-muted-foreground"><a className="text-retail underline" href="mailto:hello@martpoint.com.ng">hello@martpoint.com.ng</a> · <a className="text-retail underline" href="tel:+2342017001229">+2342017001229</a></p></section></div></div></section></main><Footer /></>
+}

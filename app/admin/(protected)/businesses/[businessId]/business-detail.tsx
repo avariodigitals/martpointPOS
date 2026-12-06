@@ -20,10 +20,12 @@ import { enumLabel, roleLabel } from "@/lib/utils"
 import { SupportTicketsPanel } from "@/components/admin/support-tickets-panel"
 import { AzeraCallNotesTimeline } from "@/components/admin/azera-call-notes-timeline"
 import { BusinessMeetingsPanel } from "@/components/admin/business-meetings-panel"
+import { MERCHANT_VERIFICATION_DOCUMENTS, type MerchantVerificationDocumentKey } from "@/lib/merchant-verification"
 
 interface Props {
   business: Business
   onboardingRecords: Array<Record<string, unknown>>
+  verificationDocuments: Array<{ id: string; document_key: string; file_name: string; status: string; submitted_at: string }>
   trainingSessions: Array<Record<string, unknown>>
   activity: Array<{ action: string; actorName: string | null; createdAt: string; metadata: Record<string, unknown> | null }>
   branches: BusinessBranch[]
@@ -99,7 +101,7 @@ function fmtMoney(amount: number, currency = "NGN") {
 }
 
 export function BusinessDetail({
-  business, onboardingRecords, trainingSessions: initialTrainingSessions, activity, branches: initialBranches,
+  business, onboardingRecords, verificationDocuments, trainingSessions: initialTrainingSessions, activity, branches: initialBranches,
   businessUsers: initialUsers, subscription, entitlement, licence, deployment, invoiceSummary, actorName,
 }: Props) {
   const router = useRouter()
@@ -903,11 +905,29 @@ export function BusinessDetail({
 
       {tab === "files" && (
         <Card>
-          <CardHeader><CardTitle className="text-sm font-medium">Files ({files.length})</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm font-medium">Files ({files.length + verificationDocuments.length})</CardTitle></CardHeader>
           <CardContent>
-            {files.length === 0 ? (
+            {verificationDocuments.length > 0 && (
+              <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <h3 className="mb-3 text-sm font-semibold text-amber-950">Identity and regulatory documents</h3>
+                <div className="space-y-2">
+                  {verificationDocuments.map((document) => (
+                    <div key={document.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-white p-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{MERCHANT_VERIFICATION_DOCUMENTS[document.document_key as MerchantVerificationDocumentKey]?.label || "Additional compliance document"}</p>
+                        <p className="text-xs text-muted-foreground">{document.status} · {fmt(document.submitted_at)}</p>
+                      </div>
+                      <a href={`/api/admin/businesses/${business.id}/verification-documents/${document.id}`} className="inline-flex items-center gap-1 text-xs text-retail hover:underline">
+                        <Download className="h-3 w-3" /> Download securely
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {files.length === 0 && verificationDocuments.length === 0 ? (
               <p className="text-sm text-muted-foreground">No files yet. Documents and images uploaded via the onboarding form appear here.</p>
-            ) : (
+            ) : files.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {files.map((f, i) => {
                   const isDataUrl = f.url.startsWith("data:")
@@ -937,7 +957,7 @@ export function BusinessDetail({
                   )
                 })}
               </div>
-            )}
+            ) : null}
           </CardContent>
         </Card>
       )}

@@ -69,25 +69,30 @@ export function ProductUpdatesFeed({ updates, categories, eyebrow, title }: { up
   }
 
   return <div className="mx-auto max-w-5xl">
-    <div className="mb-8 flex flex-col justify-between gap-5 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
-      <div><p className="text-xs font-bold uppercase tracking-[.16em] text-retail">{eyebrow}</p><h2 className="mt-2 text-3xl font-bold tracking-tight">{title}</h2></div>
-      <label className="flex items-center gap-3 text-sm text-slate-500">Filter by type <select value={selected} onChange={(event) => chooseFilter(event.target.value as ProductUpdateCategory | "all")} className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium text-slate-800"><option value="all">All updates</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
+    <div className="mb-8 border-b border-slate-200 pb-6">
+      <p className="text-xs font-bold uppercase tracking-[.16em] text-retail">{eyebrow}</p>
+      <h2 className="mt-2 text-3xl font-bold tracking-tight">{title}</h2>
     </div>
 
-    <nav aria-label="Product updates by month" className="mb-8 rounded-2xl border border-slate-200 bg-white p-4 md:p-5">
-      <div className="mb-3 flex items-baseline justify-between gap-3"><h3 className="text-sm font-bold text-slate-900">Month timeline</h3><span className="text-xs text-slate-500">Select a month to browse its releases</span></div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        <button type="button" aria-pressed={selectedMonth === "all"} onClick={() => chooseMonth("all")} className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-semibold transition ${selectedMonth === "all" ? "bg-retail text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-retail-muted"}`}>All months <span className="ml-1 opacity-75">{updates.length}</span></button>
-        {months.map(([month, count]) => <button type="button" aria-pressed={selectedMonth === month} key={month} onClick={() => chooseMonth(month)} className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-semibold transition ${selectedMonth === month ? "bg-retail text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-retail-muted"}`}>{monthLabel(month)} <span className="ml-1 opacity-75">{count}</span></button>)}
-      </div>
-    </nav>
+    <div className="grid items-start gap-7 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
+      <aside className="lg:sticky lg:top-24 lg:self-start">
+        <nav aria-label="Product updates by month" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-5">
+          <div className="mb-4"><h3 className="text-sm font-bold text-slate-900">Timeline</h3><p className="mt-1 text-xs text-slate-500">Browse releases by month</p></div>
+          <div className="relative max-h-[55vh] space-y-1 overflow-y-auto pr-1">
+            <div aria-hidden="true" className="absolute bottom-4 left-[11px] top-4 w-px bg-slate-200" />
+            <button type="button" aria-pressed={selectedMonth === "all"} onClick={() => chooseMonth("all")} className={`relative flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm transition ${selectedMonth === "all" ? "bg-retail-soft font-semibold text-retail" : "text-slate-600 hover:bg-slate-50"}`}><span className={`z-10 h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-white ${selectedMonth === "all" ? "bg-retail" : "bg-slate-300"}`} /><span className="flex-1">All months</span><span className="text-xs tabular-nums opacity-70">{updates.length}</span></button>
+            {months.map(([month, count]) => <button type="button" aria-pressed={selectedMonth === month} key={month} onClick={() => chooseMonth(month)} className={`relative flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm transition ${selectedMonth === month ? "bg-retail-soft font-semibold text-retail" : "text-slate-600 hover:bg-slate-50"}`}><span className={`z-10 h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-white ${selectedMonth === month ? "bg-retail" : "bg-slate-300"}`} /><span className="flex-1">{monthLabel(month)}</span><span className="text-xs tabular-nums opacity-70">{count}</span></button>)}
+          </div>
+        </nav>
+      </aside>
 
-    <div className="mb-8 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filter product updates">
-      <button type="button" onClick={() => chooseFilter("all")} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${selected === "all" ? "bg-slate-950 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-slate-400"}`}>All updates <span className="ml-1 opacity-70">{updates.length}</span></button>
-      {categories.map(({ id, label }) => <button type="button" role="tab" aria-selected={selected === id} key={id} onClick={() => chooseFilter(id)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${selected === id ? "bg-slate-950 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-slate-400"}`}>{label} <span className="ml-1 opacity-70">{updates.filter((update) => update.category === id).length}</span></button>)}
-    </div>
+      <div className="min-w-0">
+        <div className="mb-6 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filter product updates by type">
+          <button type="button" role="tab" aria-selected={selected === "all"} onClick={() => chooseFilter("all")} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${selected === "all" ? "bg-slate-950 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-slate-400"}`}>All updates <span className="ml-1 opacity-70">{updates.length}</span></button>
+          {categories.map(({ id, label }) => <button type="button" role="tab" aria-selected={selected === id} key={id} onClick={() => chooseFilter(id)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${selected === id ? "bg-slate-950 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-slate-400"}`}>{label} <span className="ml-1 opacity-70">{updates.filter((update) => update.category === id).length}</span></button>)}
+        </div>
 
-    {visible.length ? <div className="space-y-4">{visible.map((update) => {
+        {visible.length ? <div className="space-y-4">{visible.map((update) => {
       const meta = categoryMeta[update.category]
       const Icon = meta.icon
       return <article key={update.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,.025)] transition hover:border-slate-300 hover:shadow-sm md:p-7">
@@ -95,8 +100,10 @@ export function ProductUpdatesFeed({ updates, categories, eyebrow, title }: { up
         <div className="mt-4 flex items-start justify-between gap-4"><div className="max-w-3xl"><h3 className="text-xl font-bold tracking-tight text-slate-950 md:text-2xl">{update.title}</h3><p className="mt-3 whitespace-pre-line text-[15px] leading-7 text-slate-600">{update.description}</p></div><ArrowUpRight className="mt-1 hidden h-5 w-5 shrink-0 text-slate-300 sm:block" /></div>
         <UpdateMedia update={update} />
       </article>
-    })}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center"><p className="text-lg font-semibold">Nothing here yet</p><p className="mt-2 text-sm text-slate-500">Try another category. We’re always working on what’s next.</p></div>}
+        })}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center"><p className="text-lg font-semibold">Nothing here yet</p><p className="mt-2 text-sm text-slate-500">Try another category or month. We’re always working on what’s next.</p></div>}
 
-    {visibleCount < filtered.length && <div className="mt-8 text-center"><button type="button" onClick={() => setVisibleCount((count) => count + pageSize)} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-500">Load more updates <ChevronDown className="h-4 w-4" /></button></div>}
+        {visibleCount < filtered.length && <div className="mt-8 text-center"><button type="button" onClick={() => setVisibleCount((count) => count + pageSize)} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-500">Load more updates <ChevronDown className="h-4 w-4" /></button></div>}
+      </div>
+    </div>
   </div>
 }
